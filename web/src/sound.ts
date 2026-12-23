@@ -118,6 +118,7 @@ export class Sound {
   readonly #hiss: Record<"squeal" | "roll" | "wind" | "grass", GainNode>;
   readonly #squealTones: BiquadFilterNode[];
   #volume = 1;
+  #beat = 1;
   #lastKnock = Number.NEGATIVE_INFINITY;
 
   constructor(context: BaseAudioContext) {
@@ -167,6 +168,11 @@ export class Sound {
     };
   }
 
+  /** A single thumps and a four sings, because it fires four times as often. */
+  set cylinders(count: number) {
+    this.#beat = count / 4;
+  }
+
   set volume(volume: number) {
     this.#volume = volume;
   }
@@ -191,7 +197,10 @@ export class Sound {
       );
       if (!isOn) continue;
       for (const { tone, waves } of motor.tones) {
-        follow(tone.frequency, Math.max(turns * waves, 1));
+        follow(
+          tone.frequency,
+          Math.max(turns * waves * (name === "cv" ? this.#beat : 1), 1),
+        );
       }
       // Working hard lets more of the bright part through.
       const bright = name === "cv" ? 350 + turns * 7 : 900 + turns * 16;
@@ -310,6 +319,7 @@ export function mountSound(store: Store) {
   let sound: Sound | undefined;
   let context: AudioContext | undefined;
   let volume = USUAL;
+  let cylinders = 4;
   try {
     const stored = Number.parseFloat(store.getItem(KEY) ?? "");
     if (stored >= 0 && stored <= 1) volume = stored;
@@ -348,6 +358,7 @@ export function mountSound(store: Store) {
         context = new AudioContext();
         sound = new Sound(context);
         sound.volume = volume;
+        sound.cylinders = cylinders;
       } catch (error) {
         console.warn("No sound, because the browser can't make any.", error);
         stopWaiting();
@@ -374,6 +385,10 @@ export function mountSound(store: Store) {
     toggle() {
       if (volume > 0) before = volume;
       set(volume > 0 ? 0 : before);
+    },
+    setCylinders(count: number) {
+      cylinders = count;
+      if (sound) sound.cylinders = count;
     },
     play: (levels: Levels, type: "ev" | "cv") => sound?.play(levels, type),
     knock: (strength: number) => sound?.knock(strength),

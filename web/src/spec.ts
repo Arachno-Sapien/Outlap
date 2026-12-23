@@ -20,6 +20,8 @@ export interface CarSpec {
     gear_ratios?: number[];
     final_drive?: number;
     gear_ratio?: number;
+    /** Speed in rad/s and torque in N m. */
+    torque_curve?: number[][];
   };
 }
 
