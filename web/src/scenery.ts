@@ -33,7 +33,9 @@ import {
   KERB,
   Lap,
   pitLane,
+  standing,
   strip,
+  TYRE,
   toPoint,
 } from "./circuit.ts";
 import { isInside, type Point, type Track } from "./track.ts";
@@ -136,8 +138,15 @@ function patch(
   return flat(area, material);
 }
 
-/** Fine grain for the ground, light on average. */
+let sharedGrain: Texture | undefined;
+/** The one grain for all of the ground, so that no track leaves its own behind. */
 function grain(): Texture {
+  sharedGrain ??= makeGrain();
+  return sharedGrain;
+}
+
+/** Fine grain for the ground, light on average. */
+function makeGrain(): Texture {
   const { element, context } = canvas(256, 256);
   const image = context.createImageData(256, 256);
   const random = seeded(5);
@@ -649,6 +658,7 @@ export function makeCircuit(track: Track): Group {
     ...circuit.buildings.map(building),
     ...(circuit.bridge ? [bridge(circuit.bridge)] : []),
     ...(circuit.masts.length > 0 ? [floodlights(circuit.masts)] : []),
+    ...(circuit.tyres.length > 0 ? [tyreWalls(circuit, lap)] : []),
     ...greenery(circuit, lap),
   );
   // The circuit is measured from its own origin, and the car starts at 0, 0.
@@ -736,31 +746,31 @@ export function makeBarriers(track: Track): Group {
   wall.castShadow = wall.receiveShadow = true;
   group.add(wall);
   if (posts.length > 0) group.add(...fence(wire, places, posts));
-  if (track.tyres && track.tyres.length > 0) group.add(tyreWalls(track));
   return group;
 }
 
 /** Old tyres in stacks of three, painted a few stacks at a time. */
-function tyreWalls({ tyres = [], circuit }: Track): InstancedMesh {
-  const SIZE = 0.3;
-  const places = tyres.flatMap((line) =>
-    line.slice(1).flatMap((b, i) => {
+function tyreWalls({ tyres, paint }: Circuit, lap: Lap): InstancedMesh {
+  const places = tyres.flatMap((wall) => {
+    const line = standing(lap, wall);
+    const stacks = line.slice(1).flatMap((b, i) => {
       const a = line[i] as Point;
-      const count = Math.round(Math.hypot(b.x - a.x, b.y - a.y) / (2 * SIZE));
+      const count = Math.round(Math.hypot(b.x - a.x, b.y - a.y) / (2 * TYRE));
       return Array.from({ length: count }, (_, k) => ({
         x: a.x + ((b.x - a.x) * k) / count,
         y: a.y + ((b.y - a.y) * k) / count,
       }));
-    }),
-  );
+    });
+    return [...stacks, line.at(-1) as Point];
+  });
   // Each tyre bulges out between the two flat sides it lies on.
   const outline = [0, 1, 2].flatMap((tyre) => [
-    new Vector2(SIZE * 0.82, tyre * 0.24),
-    new Vector2(SIZE, tyre * 0.24 + 0.06),
-    new Vector2(SIZE, tyre * 0.24 + 0.18),
+    new Vector2(TYRE * 0.82, tyre * 0.24),
+    new Vector2(TYRE, tyre * 0.24 + 0.06),
+    new Vector2(TYRE, tyre * 0.24 + 0.18),
   ]);
   const stack = new LatheGeometry(
-    [...outline, new Vector2(SIZE * 0.82, 0.72), new Vector2(0.14, 0.72)],
+    [...outline, new Vector2(TYRE * 0.82, 0.72), new Vector2(0.14, 0.72)],
     8,
   ).rotateX(Math.PI / 2);
   const mesh = new InstancedMesh(
@@ -768,7 +778,7 @@ function tyreWalls({ tyres = [], circuit }: Track): InstancedMesh {
     new MeshLambertMaterial({ side: DoubleSide }),
     places.length,
   );
-  const colours = (circuit?.paint.tyres ?? []).map((name) => new Color(name));
+  const colours = paint.tyres.map((name) => new Color(name));
   places.forEach(({ x, y }, index) => {
     mesh.setMatrixAt(index, new Matrix4().makeTranslation(x, y, 0));
     const colour = colours[Math.floor(index / 3) % colours.length];

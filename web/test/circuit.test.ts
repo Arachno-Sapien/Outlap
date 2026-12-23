@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CarState } from "../src/car-state.ts";
-import { type Circuit, Lap } from "../src/circuit.ts";
+import { type Circuit, Lap, standing, TYRE, toPoint } from "../src/circuit.ts";
 import { STEPS_PER_SECOND } from "../src/fixed-steps.ts";
 import { boxOf, crossing, Run } from "../src/run.ts";
 import {
@@ -123,6 +123,52 @@ test("the kart tracks are inside a fence that goes all the way round", () => {
     const [fence = []] = barriers;
     assert.deepEqual(fence.at(-1), fence[0], name);
     for (const place of middle) assert.ok(isInside(fence, place), name);
+  }
+});
+
+test("nothing inside the fence only looks solid, or only looks like road", () => {
+  for (const { name, circuit } of [MECO, ARUANI]) {
+    const fence = circuit?.fence?.map(toPoint) ?? [];
+    // Trees are only drawn, so a car would go straight through one.
+    for (const tree of circuit?.trees.map(toPoint) ?? []) {
+      assert.ok(!isInside(fence, tree), `${name}: a tree at ${tree.x}`);
+    }
+    // Roads are only painted on the land, and drive like the grass beside them.
+    for (const { width, line } of circuit?.roads ?? []) {
+      line.slice(1).forEach((to, i) => {
+        const [a, b] = [toPoint(line[i] ?? to), toPoint(to)];
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        for (let along = 0; along <= length; along += 1) {
+          for (const out of [-width / 2, 0, width / 2]) {
+            const place = {
+              x: a.x + ((b.x - a.x) * along - (b.y - a.y) * out) / length,
+              y: a.y + ((b.y - a.y) * along + (b.x - a.x) * out) / length,
+            };
+            assert.ok(!isInside(fence, place), `${name}: road at ${place.x}`);
+          }
+        }
+      });
+    }
+  }
+});
+
+test("a wall of tyres is as thick as it looks, all the way to its ends", () => {
+  for (const { circuit, tyres = [], origin } of [MECO, ARUANI]) {
+    assert.ok(circuit && origin);
+    const lap = new Lap(circuit);
+    assert.equal(tyres.length, circuit.tyres.length);
+    circuit.tyres.forEach((wall, i) => {
+      // Back in the circuit's own axes, where the stacks are drawn.
+      const [cos, sin] = [Math.cos(origin.heading), Math.sin(origin.heading)];
+      const outside = (tyres[i] ?? []).map(({ x, y }) => ({
+        x: origin.x + x * cos - y * sin,
+        y: origin.y + x * sin + y * cos,
+      }));
+      for (const stack of standing(lap, wall)) {
+        assert.ok(isInside(outside, stack));
+        near(distanceTo(outside, stack), TYRE, 0.05);
+      }
+    });
   }
 });
 

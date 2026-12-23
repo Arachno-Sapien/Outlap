@@ -54,7 +54,7 @@ export interface Track {
   hints: string[];
   /** Barriers the car can't go through, as lines of points. */
   barriers?: Point[][];
-  /** More of them, made of tyres. */
+  /** The outsides of walls made of tyres. */
   tyres?: Point[][];
   /**
    * Set for a circuit, which is lapped again and again. Where it has no lane

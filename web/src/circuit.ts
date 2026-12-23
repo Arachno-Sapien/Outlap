@@ -64,7 +64,7 @@ export interface Circuit {
   fields: [grows: string, corners: Point2[]][];
 }
 type Point2 = [x: number, y: number];
-type Wall = [from: number, to: number, side: Side, out: number];
+export type Wall = [from: number, to: number, side: Side, out: number];
 
 export const toPoint = ([x, y]: Point2): Point => ({ x, y });
 
@@ -72,6 +72,8 @@ export const toPoint = ([x, y]: Point2): Point => ({ x, y });
 const GATE_GAP = 20;
 /** How far a kerb reaches past the edge, m. */
 export const KERB = 0.95;
+/** From the middle of a stack of tyres to its outside, m. */
+export const TYRE = 0.3;
 /** Room between a barrier and any other part of the track, m. */
 const CLEARANCE = 1.5;
 
@@ -174,6 +176,26 @@ function barrier(
   return [...line, line[0] as Point];
 }
 
+/** Where a wall beside the track goes. */
+export const standing = (lap: Lap, [from, to, side, out]: Wall): Point[] =>
+  lap.steps(from, to, 4).map((at) => lap.beside(at, side, out));
+
+/** The outside of a wall of tyres, which is what a car runs into. */
+function roundTyres(line: Point[]): Point[] {
+  const sides = line.map((at, i) => {
+    const [a, b] = [line[i - 1] ?? at, line[i + 1] ?? at];
+    const reach = TYRE / Math.hypot(b.x - a.x, b.y - a.y);
+    const [dx, dy] = [(b.x - a.x) * reach, (b.y - a.y) * reach];
+    // The first and the last stack also reach past the ends of the line.
+    const past = i === 0 ? -1 : i === line.length - 1 ? 1 : 0;
+    const [x, y] = [at.x + dx * past, at.y + dy * past];
+    return { left: { x: x - dy, y: y + dx }, right: { x: x + dy, y: y - dx } };
+  });
+  const left = sides.map(({ left }) => left);
+  const right = sides.map(({ right }) => right);
+  return [...left, ...right.toReversed(), left[0] as Point];
+}
+
 /** A wall round something standing at a place, turned by an angle in degrees. */
 function wallRound(
   [x, y]: Point2,
@@ -234,8 +256,6 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
   const closed = (side: Side) => round.map((at) => lap.beside(at, side, 0));
 
   const fence = circuit.fence?.map(toPoint);
-  const beside = ([from, to, side, out]: Wall) =>
-    lap.steps(from, to, 4).map((at) => lap.beside(at, side, out));
   const barriers = [
     ...(circuit.barriers
       ? [
@@ -244,7 +264,7 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
         ]
       : []),
     ...(fence ? [fence] : []),
-    ...circuit.walls.map(beside),
+    ...circuit.walls.map((wall) => standing(lap, wall)),
     ...circuit.masts.map((at) => wallRound(at, 1, 1)),
     ...circuit.buildings
       .filter(({ at }) => fence && isInside(fence, toPoint(at)))
@@ -284,7 +304,7 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
     offCoursePenalty: null,
     hints: ["Cross the line to start your lap.", "Lap under way."],
     barriers,
-    tyres: circuit.tyres.map(beside),
+    tyres: circuit.tyres.map((wall) => roundTyres(standing(lap, wall))),
     paved,
     middle: points,
     circuit,
