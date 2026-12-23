@@ -7,6 +7,7 @@ import {
   type ConeTrack,
   idOf,
   LONGEST_FILE,
+  type OwnTrack,
   OwnTracks,
   toTrack,
 } from "./own-tracks.ts";
@@ -32,13 +33,15 @@ interface Options {
   onPick(track: Track): void;
   /** Called before a dialog opens. */
   onLeave(): void;
+  /** Something to put at the end, about the track that is chosen. */
+  footer(chosen: () => OwnTrack | string): HTMLElement;
   /** Called when the player wants to drive a track straight away. */
   onRace(): void;
 }
 
 export function mountTracks(
   root: HTMLElement,
-  { store, events, first, dialog, onPick, onLeave, onRace }: Options,
+  { store, events, first, dialog, footer, onPick, onLeave, onRace }: Options,
 ) {
   const tracks = new OwnTracks(store);
   let driven = first.id;
@@ -224,6 +227,25 @@ export function mountTracks(
     }
   });
 
+  /** The player's own track, or the id of one of the game's. */
+  const chosen = () =>
+    tracks.saved.find(({ name }) => name === drivenName) ?? driven;
+  root.append(footer(chosen));
+
   say("");
   show();
+  return {
+    chosen,
+    /** Goes to a track, adding it to the player's own if it isn't there yet. */
+    take(track: OwnTrack | string) {
+      if (typeof track === "string") {
+        pick(events.find(({ id }) => id === track) ?? first);
+        return;
+      }
+      const same = tracks.saved.find((own) => idOf(own) === idOf(track));
+      const name = same?.name ?? tracks.freeName(track.name || "Track");
+      if (!same) tracks.save({ ...track, name });
+      driveOwn(name);
+    },
+  };
 }

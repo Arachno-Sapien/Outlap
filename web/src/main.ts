@@ -19,6 +19,7 @@ import type { Store } from "./saved-list.ts";
 import { TrackScene } from "./scene.ts";
 import { mountSettings } from "./settings.ts";
 import { Setups } from "./setups.ts";
+import { linkButton, mountReceived } from "./sharing.ts";
 import { mountShowroom } from "./showroom.ts";
 import { mountSound } from "./sound.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
@@ -201,10 +202,16 @@ try {
       dialog.showModal();
     },
     isOwn: () => bodies.isOwn,
+    link: linkButton("Copy a link to this set-up", () => ({
+      shared: { spec: setups.current, look: garage.look },
+      said: bodies.isOwn
+        ? "It has the set-up, but not your 3D model. To share that, save it to a file and send it."
+        : "It has the set-up and the colours.",
+    })),
   });
   find("leave-race").addEventListener("click", () => pages.go("track"));
 
-  mountTracks(find("tracks"), {
+  const tracks = mountTracks(find("tracks"), {
     store,
     events: TRACKS,
     first: KARI,
@@ -212,6 +219,15 @@ try {
     onPick: (track) => game.setTrack(track),
     onLeave: () => game.letGo(),
     onRace: () => pages.go("race"),
+    footer: (chosen) =>
+      linkButton("Copy a link to this track and car", () => ({
+        shared: {
+          spec: setups.current,
+          look: garage.look,
+          track: chosen(),
+        },
+        said: "It has the track, the set-up and the colours.",
+      })),
   });
 
   const action = (textContent: string, onClick: () => void) => {
@@ -276,6 +292,33 @@ try {
     settings.discard();
     drive(setups.current);
     garage.refresh();
+  });
+  await mountReceived({
+    root: find("received"),
+    isValid,
+    describe: ({ spec, track }) => {
+      const engine = engineIn(spec)?.name;
+      const kind = { ev: "electric", cv: engine ?? "with its own engine" };
+      const own = typeof track === "object";
+      const name = own
+        ? track.name
+        : TRACKS.find(({ id }) => id === track)?.name;
+      return [
+        `A set-up: ${spec.name}, ${kind[spec.powertrain.type]}, ${spec.chassis.mass.toFixed(0)} kg`,
+        ...(name ? [`A track: ${name}${own ? ", made by a player" : ""}`] : []),
+      ];
+    },
+    onTake: async ({ spec, look, track }) => {
+      const before = { look: garage.look, track: tracks.chosen() };
+      const undoCar = await bodies.useStock(spec);
+      garage.paint(look);
+      if (track) tracks.take(track);
+      return () => {
+        undoCar();
+        garage.paint(before.look);
+        tracks.take(before.track);
+      };
+    },
   });
   pages.start();
   loading.remove();

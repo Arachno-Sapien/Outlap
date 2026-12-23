@@ -23,11 +23,19 @@ export const PAINT: Record<keyof Look, string> = {
 
 const KEY = "outlap.look";
 
+const isColour = (value: unknown) =>
+  typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+
+export const isLook = (value: unknown): value is Look =>
+  (["body", "stripes", "details"] as const).every((name) =>
+    isColour((value as Partial<Look> | undefined)?.[name]),
+  );
+
 export function loadLook(store: Store): Look {
   try {
     const stored = JSON.parse(store.getItem(KEY) ?? "null") ?? {};
     const colour = (name: keyof Look) =>
-      /^#[0-9a-f]{6}$/i.test(stored[name]) ? stored[name] : USUAL_LOOK[name];
+      isColour(stored[name]) ? stored[name] : USUAL_LOOK[name];
     return {
       body: colour("body"),
       stripes: colour("stripes"),

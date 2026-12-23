@@ -272,6 +272,16 @@ export async function mountBodies(options: Options) {
     get lost(): CarSpec | undefined {
       return isLost ? stock : undefined;
     },
+    /** Changes to the game's own car, set up like this. Gives back an undo. */
+    async useStock(spec: CarSpec): Promise<() => void> {
+      const [before, id] = [options.current(), own?.id];
+      if (id) await choose();
+      options.onCar(spec);
+      return async () => {
+        if (id) await choose(id);
+        options.onCar(before);
+      };
+    },
     /** Keeps how the player's own car is set up. */
     keep(spec: CarSpec) {
       if (own) cars.setUp(own.id, spec);

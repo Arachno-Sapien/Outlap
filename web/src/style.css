@@ -423,6 +423,22 @@ fieldset.cards {
   margin: 0.25rem 0 0;
 }
 
+.link input {
+  width: 100%;
+}
+
+#received {
+  margin-bottom: 1.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--marking);
+  border-radius: 3px;
+}
+
+.sent {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
 /* Bringing a car takes over the whole page until it is done. */
 .page.fitting > :not(#fitting) {
   display: none;

@@ -22,6 +22,8 @@ interface Options {
   onLook(look: Look): void;
   /** Opens the sheet with every value. */
   onSettings(): void;
+  /** What to put under the settings, for sharing the car. */
+  link: HTMLElement;
   /** Whether the car is the player's own, which keeps its own colours. */
   isOwn(): boolean;
 }
@@ -29,7 +31,7 @@ interface Options {
 const kilowatts = (watts: number) => `${(watts / 1000).toFixed(0)} kW`;
 
 export function mountGarage(root: HTMLElement, options: Options) {
-  const { defaults, current, check, onCar, onLook, onSettings } = options;
+  const { defaults, current, check, link, onCar, onLook, onSettings } = options;
   let { look } = options;
 
   const facts = make("dl");
@@ -100,6 +102,11 @@ export function mountGarage(root: HTMLElement, options: Options) {
     ];
     return { name, input, label: make("label", {}, input, title) };
   });
+  function repaint(next: Look) {
+    look = next;
+    for (const { name, input } of paint) input.value = look[name];
+    onLook(look);
+  }
   const action = (textContent: string, onClick: () => void) => {
     const button = make("button", { type: "button", textContent });
     button.addEventListener("click", onClick);
@@ -115,9 +122,7 @@ export function mountGarage(root: HTMLElement, options: Options) {
       { className: "paint" },
       ...paint.map(({ label }) => label),
       action("Reset", () => {
-        look = USUAL_LOOK;
-        for (const { name, input } of paint) input.value = look[name];
-        onLook(look);
+        repaint(USUAL_LOOK);
       }),
     ),
   );
@@ -143,6 +148,7 @@ export function mountGarage(root: HTMLElement, options: Options) {
       { className: "choices" },
       action("All car settings", onSettings),
     ),
+    link,
     make("p", {
       className: "hint",
       textContent: "Go-karts come later. They need physics of their own.",
@@ -181,5 +187,12 @@ export function mountGarage(root: HTMLElement, options: Options) {
     );
   }
   refresh();
-  return { refresh };
+  return {
+    refresh,
+    get look() {
+      return look;
+    },
+    /** Paints the car, as if the player had. */
+    paint: repaint,
+  };
 }

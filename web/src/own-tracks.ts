@@ -16,7 +16,7 @@ export type OwnTrack = Drawing | ConeTrack;
 /** Plenty for 3000 cones, and browsers only keep about 5 MB in all. */
 export const LONGEST_FILE = 300_000;
 
-const isOwnTrack = (value: unknown): boolean => {
+export const isOwnTrack = (value: unknown): value is OwnTrack => {
   const { kind, name, text } = (value ?? {}) as Partial<ConeTrack>;
   return (
     isDrawing(value) ||
