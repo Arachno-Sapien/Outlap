@@ -356,10 +356,13 @@ export class Hull {
     // A panel that ends in the middle of the car goes level there, or its two
     // halves would meet in a groove.
     const isTop = high.y === 0 && high.z > low.z;
-    const most = isTop ? (high.z - low.z) / width : 4 * this.#crown * free;
-    const out = most * up * (1 - up);
-    // As far as the panel is wide, because the cross product is that long.
-    return low.lerp(high, up).add(across.cross(AHEAD).multiplyScalar(out));
+    const most = isTop ? (high.z - low.z) / width : 4 * this.#crown;
+    // As long as the panel is wide.
+    const outwards = across.cross(AHEAD);
+    // Floors stay flat, or they would hang down to the ground.
+    const isFloor = outwards.z < -0.5 * width;
+    const out = isFloor || this.#crown === 0 ? 0 : most * free * up * (1 - up);
+    return low.lerp(high, up).add(outwards.multiplyScalar(out));
   }
 
   panel(index: number, steps = 36, across = 2): BufferGeometry {

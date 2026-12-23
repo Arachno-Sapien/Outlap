@@ -120,6 +120,15 @@ const CLOTH = `
     tilt = fromSheet(near * 0.12 * ribs.yx + 0.05 * bumpy(place, 0.42) + 0.016 * bumpy(place.yx, 0.13).yx);
   #endif`;
 
+/** Metal that has been handled, and got hot. Fine scratches all run one way. */
+const BRUSHED = `
+  vec2 place = sheetAt(vPlace);
+  float scratched = blot(vec2(place.x * 2.3, place.y * 61.0));
+  diffuseColor.rgb *= 0.78 + 0.4 * scratched;
+  float heat = blot(place / 0.47);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.86, 0.66), 0.6 * smoothstep(0.5, 0.8, heat));
+  worn = 0.3 * scratched - 0.1;`;
+
 /** Fine flakes in the paint, and dust in the lacquer. */
 const LACQUER = `
   vec2 place = sheetAt(vPlace);
@@ -197,6 +206,8 @@ const FINISHES: Record<
     return woven;
   },
   suit: (from) => patterned(from.clone(), CLOTH),
+  metal: (from) => patterned(from.clone(), BRUSHED),
+  gunmetal: (from) => patterned(from.clone(), BRUSHED),
   rubber: (from, mesh) => {
     mesh.geometry.computeBoundingBox();
     const { x = 0.1, y = 0.2 } = mesh.geometry.boundingBox?.max ?? {};

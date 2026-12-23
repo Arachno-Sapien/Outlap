@@ -7,10 +7,12 @@
 // 0, 0, 0 is on the ground halfway between the axles.
 import {
   type BufferGeometry,
+  CircleGeometry,
   CylinderGeometry,
   Group,
   LatheGeometry,
   Matrix4,
+  Quaternion,
   TorusGeometry,
   Vector2,
   Vector3,
@@ -61,17 +63,55 @@ function outwards(shape: BufferGeometry, out: Vector3): BufferGeometry {
   return turned;
 }
 
+/** How far the middle of a painted face stands out, as a share of its size. */
+const CROWN = 0.03;
+
 /** A place on a face: `across` from corner 0 to 1, `up` from there to 3 and 2. */
 function onFace([a, b, c, d]: Quad, across: number, up: number, lift = 0.003) {
   const low = v(a).lerp(v(b), across);
   const at = low.lerp(v(d).lerp(v(c), across), up);
+  const size = v(a).distanceTo(v(c));
+  // Its edges stay where they are, so that the faces still meet.
+  const crown = CROWN * size * 16 * across * (1 - across) * up * (1 - up);
   const out = v(b)
     .sub(v(a))
     .cross(v(d).sub(v(a)))
     .normalize();
   // Outwards is away from the middle of the kart.
   if (out.dot(new Vector3(0, at.y, 0.4)) < 0) out.negate();
-  return at.addScaledVector(out, lift);
+  return at.addScaledVector(out, lift + crown);
+}
+
+const FINE = [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1];
+
+/** A painted face. It bulges a little, which is what makes the sky slide over it. */
+function pillow(face: Quad): BufferGeometry {
+  const rows = FINE.map((up) =>
+    FINE.map((across) => onFace(face, across, up, 0)),
+  );
+  const shape = sheet(rows);
+  // `facing` gives the same shape back if it already looks the right way.
+  return facing(shape, outOf(face)) === shape ? shape : sheet(rows, true);
+}
+
+/** The gap between two parts of the bodywork, along a line up a face. */
+const gap = (face: Quad, across: number) =>
+  decal(
+    face,
+    [across, across + 0.0035 / v(face[0]).distanceTo(v(face[1]))],
+    [0.02, 0.98],
+  );
+
+/** The flat head of a fastener on a face. */
+function stud(face: Quad, across: number, up: number): BufferGeometry {
+  const at = onFace(face, across, up, 0.0025);
+  const turn = new Quaternion().setFromUnitVectors(
+    new Vector3(0, 0, 1),
+    outOf(face).normalize(),
+  );
+  return new CircleGeometry(0.0055, 9)
+    .applyQuaternion(turn)
+    .translate(at.x, at.y, at.z);
 }
 
 const outOf = (face: Quad) =>
@@ -80,8 +120,8 @@ const outOf = (face: Quad) =>
 /** Paint on a face, between these shares of the way across and up it. */
 function decal(face: Quad, across: Point2, up: Point2, lean = 0) {
   const rows = [0, 1].map((i) =>
-    [0, 1].map((j) => {
-      const height = up[j] as number;
+    FINE.map((share) => {
+      const height = mix(...up, share);
       return onFace(face, (across[i] as number) + lean * height, height);
     }),
   );
@@ -328,13 +368,18 @@ function makeElectric(): Part {
   const hood: Quad = [g, h, j, i];
   const top: Quad = [b, d, h, g];
   body.both("carbon", facet([1, 0.2, 0], ...intake));
-  body.both("crimson", facet([1, 0.5, 0.1], ...cheek));
+  const brow: Quad = [d, f, k, h];
+  body.both("crimson", ...[cheek, top, brow, hood].map(pillow));
+  body.both("visor", gap(hood, 0.62), gap(brow, 0.5));
   body.both(
-    "crimson",
-    facet([0.4, 0, 1], ...top),
-    facet([0.3, 0.3, 1], d, f, k, h),
+    "metal",
+    stud(hood, 0.72, 0.16),
+    stud(hood, 0.72, 0.84),
+    stud(top, 0.86, 0.2),
+    stud(top, 0.86, 0.8),
+    stud(brow, 0.62, 0.3),
+    stud(brow, 0.62, 0.75),
   );
-  body.both("crimson", facet([0.2, 0.1, 1], ...hood));
   body.both(
     "carbon",
     facet([0, 1, 0.6], h, k, j),
@@ -397,10 +442,28 @@ function makeElectric(): Part {
     behind[n + 1] as Point3,
   ];
   body.both("carbon", facet([0, 1, -0.4], ...sideFace(1)));
+  body.both("crimson", pillow(sideFace(2)), pillow(sideFace(3)));
+  // The lid over the batteries comes off, and orange cables run to the motor.
+  body.both("visor", gap(sideFace(3), 0.5));
+  for (const across of [0.06, 0.44, 0.56, 0.94]) {
+    body.both(
+      "metal",
+      stud(sideFace(3), across, 0.2),
+      stud(sideFace(3), across, 0.8),
+    );
+  }
   body.both(
-    "crimson",
-    facet([0, 1, 0.4], ...sideFace(2)),
-    facet([0, 0, 1], ...sideFace(3)),
+    "marking",
+    tube(
+      [
+        [-0.32, 0.36, 0.22],
+        [-0.38, 0.36, 0.22],
+        [-0.43, 0.31, 0.2],
+        [-0.46, 0.24, 0.19],
+      ],
+      0.009,
+      14,
+    ),
   );
   body.both(
     "carbon",
@@ -451,11 +514,14 @@ function makeElectric(): Part {
     tail[n + 1] as Point3,
   ];
   body.both("carbon", facet([0, 1, -0.2], ...coverFace(0)));
-  body.both(
-    "crimson",
-    facet([0, 1, 0.5], ...coverFace(1)),
-    facet([0, 0.1, 1], ...coverFace(2)),
-  );
+  body.both("crimson", pillow(coverFace(1)), pillow(coverFace(2)));
+  for (const across of [0.07, 0.93]) {
+    body.both(
+      "metal",
+      stud(coverFace(1), across, 0.18),
+      stud(coverFace(1), across, 0.82),
+    );
+  }
   body.both("carbon", facet([1, 0, 0.1], ...cover, [-0.42, 0, 0.1]));
   body.both("carbon", facet([-1, 0, 0], ...tail, [-0.83, 0, 0.13]));
   for (const at of [0.2, 0.38, 0.56, 0.74]) {
@@ -563,59 +629,79 @@ function makeElectric(): Part {
 
 function makeSuperkart(): Part {
   const body = new Part();
+  /** How far painted panels bulge, as a share of their width. */
+  const ROUND = 0.07;
   const rear = -cv.chassis.wheelbase / 2;
   const front = -rear;
   /** From the middle underneath, round the outside, to the middle on top. */
   const section = (x: number, ...points: Point2[]) => ({ x, points });
   const layer = (hull: Hull, colours: (Colour | undefined)[]) => {
     colours.forEach((colour, n) => {
-      if (colour) body.both(colour, hull.panel(n));
+      if (!colour) return;
+      const isPainted = colour === "crimson";
+      body.both(colour, isPainted ? hull.panel(n, 24, 4) : hull.panel(n));
     });
   };
+  /** Where the bodywork comes apart, with the fasteners that hold it. */
+  const joint = (hull: Hull, x: number, panels: number[]) => {
+    for (const n of panels) {
+      body.both("visor", hull.gap(n, x));
+      body.both(
+        "metal",
+        hull.stud(n, x - 0.016, 0.25, 0.005),
+        hull.stud(n, x - 0.016, 0.78, 0.005),
+      );
+    }
+  };
 
-  const nose = new Hull([
-    section(
-      1.05,
-      [0, 0.055],
-      [0.17, 0.055],
-      [0.21, 0.085],
-      [0.15, 0.115],
-      [0, 0.125],
-    ),
-    section(
-      0.9,
-      [0, 0.045],
-      [0.3, 0.045],
-      [0.35, 0.095],
-      [0.25, 0.165],
-      [0, 0.19],
-    ),
-    section(
-      0.7,
-      [0, 0.045],
-      [0.33, 0.045],
-      [0.38, 0.115],
-      [0.26, 0.22],
-      [0, 0.255],
-    ),
-    section(
-      0.5,
-      [0, 0.045],
-      [0.33, 0.045],
-      [0.38, 0.135],
-      [0.27, 0.29],
-      [0, 0.34],
-    ),
-    section(
-      0.3,
-      [0, 0.045],
-      [0.37, 0.045],
-      [0.43, 0.15],
-      [0.3, 0.355],
-      [0, 0.42],
-    ),
-  ]);
+  const nose = new Hull(
+    [
+      section(
+        1.05,
+        [0, 0.055],
+        [0.17, 0.055],
+        [0.21, 0.085],
+        [0.15, 0.115],
+        [0, 0.125],
+      ),
+      section(
+        0.9,
+        [0, 0.045],
+        [0.3, 0.045],
+        [0.35, 0.095],
+        [0.25, 0.165],
+        [0, 0.19],
+      ),
+      section(
+        0.7,
+        [0, 0.045],
+        [0.33, 0.045],
+        [0.38, 0.115],
+        [0.26, 0.22],
+        [0, 0.255],
+      ),
+      section(
+        0.5,
+        [0, 0.045],
+        [0.33, 0.045],
+        [0.38, 0.135],
+        [0.27, 0.29],
+        [0, 0.34],
+      ),
+      section(
+        0.3,
+        [0, 0.045],
+        [0.37, 0.045],
+        [0.43, 0.15],
+        [0.3, 0.355],
+        [0, 0.42],
+      ),
+    ],
+    ROUND,
+    [1.05],
+  );
   layer(nose, ["carbon", "carbon", "crimson", "crimson"]);
+  joint(nose, 0.66, [2, 3]);
   body.both("carbon", nose.end(1.05, 1, 5));
   body.both(
     "chalk",
@@ -638,32 +724,36 @@ function makeSuperkart(): Part {
       0.62,
     ).translate(0.753, 0.31, 0.04),
   );
-  const guard = new Hull([
-    section(
-      1.03,
-      [0.2, 0.052],
-      [0.52, 0.052],
-      [0.58, 0.075],
-      [0.5, 0.1],
-      [0.2, 0.112],
-    ),
-    section(
-      0.92,
-      [0.25, 0.052],
-      [0.62, 0.052],
-      [0.665, 0.1],
-      [0.56, 0.165],
-      [0.26, 0.17],
-    ),
-    section(
-      0.78,
-      [0.28, 0.052],
-      [0.63, 0.052],
-      [0.665, 0.13],
-      [0.6, 0.235],
-      [0.28, 0.21],
-    ),
-  ]);
+  const guard = new Hull(
+    [
+      section(
+        1.03,
+        [0.2, 0.052],
+        [0.52, 0.052],
+        [0.58, 0.075],
+        [0.5, 0.1],
+        [0.2, 0.112],
+      ),
+      section(
+        0.92,
+        [0.25, 0.052],
+        [0.62, 0.052],
+        [0.665, 0.1],
+        [0.56, 0.165],
+        [0.26, 0.17],
+      ),
+      section(
+        0.78,
+        [0.28, 0.052],
+        [0.63, 0.052],
+        [0.665, 0.13],
+        [0.6, 0.235],
+        [0.28, 0.21],
+      ),
+    ],
+    ROUND,
+    [1.03, 0.78],
+  );
   layer(guard, [undefined, "carbon", "crimson", "crimson"]);
   const guardEnd = (x: number): Point3[] =>
     Array.from({ length: 5 }, (_, n) => guard.crease(n, x).toArray() as Point3);
@@ -676,33 +766,38 @@ function makeSuperkart(): Part {
   body.both("chalk", guard.stripe(3, [0.9, 0.79], { low: 0.15, high: 0.32 }));
 
   // The middle is open above the driver.
-  const middle = new Hull([
-    section(
-      0.3,
-      [0, 0.045],
-      [0.37, 0.045],
-      [0.43, 0.15],
-      [0.3, 0.355],
-      [0, 0.42],
-    ),
-    section(
-      0,
-      [0, 0.045],
-      [0.38, 0.045],
-      [0.44, 0.16],
-      [0.325, 0.375],
-      [0, 0.42],
-    ),
-    section(
-      -0.42,
-      [0, 0.045],
-      [0.33, 0.045],
-      [0.39, 0.17],
-      [0.28, 0.42],
-      [0, 0.5],
-    ),
-  ]);
+  const middle = new Hull(
+    [
+      section(
+        0.3,
+        [0, 0.045],
+        [0.37, 0.045],
+        [0.43, 0.15],
+        [0.3, 0.355],
+        [0, 0.42],
+      ),
+      section(
+        0,
+        [0, 0.045],
+        [0.38, 0.045],
+        [0.44, 0.16],
+        [0.325, 0.375],
+        [0, 0.42],
+      ),
+      section(
+        -0.42,
+        [0, 0.045],
+        [0.33, 0.045],
+        [0.39, 0.17],
+        [0.28, 0.42],
+        [0, 0.5],
+      ),
+    ],
+    ROUND,
+    [-0.42],
+  );
   layer(middle, ["carbon", "carbon", "crimson"]);
+  joint(middle, 0.24, [2]);
   const inside = Array.from({ length: 13 }, (_, n) => {
     const x = mix(0.3, -0.42, n / 12);
     const edge = middle.crease(3, x);
@@ -725,41 +820,47 @@ function makeSuperkart(): Part {
   );
 
   // Side pods, as wide as the wheels they sit between.
-  const pod = new Hull([
-    section(
-      0.38,
-      [0.38, 0.06],
-      [0.5, 0.06],
-      [0.54, 0.105],
-      [0.5, 0.175],
-      [0.36, 0.2],
-    ),
-    section(
-      0.15,
-      [0.38, 0.05],
-      [0.6, 0.05],
-      [0.655, 0.125],
-      [0.6, 0.255],
-      [0.33, 0.3],
-    ),
-    section(
-      -0.15,
-      [0.38, 0.05],
-      [0.62, 0.05],
-      [0.66, 0.135],
-      [0.62, 0.285],
-      [0.33, 0.335],
-    ),
-    section(
-      -0.4,
-      [0.34, 0.06],
-      [0.58, 0.06],
-      [0.63, 0.145],
-      [0.56, 0.275],
-      [0.3, 0.35],
-    ),
-  ]);
+  const pod = new Hull(
+    [
+      section(
+        0.38,
+        [0.38, 0.06],
+        [0.5, 0.06],
+        [0.54, 0.105],
+        [0.5, 0.175],
+        [0.36, 0.2],
+      ),
+      section(
+        0.15,
+        [0.38, 0.05],
+        [0.6, 0.05],
+        [0.655, 0.125],
+        [0.6, 0.255],
+        [0.33, 0.3],
+      ),
+      section(
+        -0.15,
+        [0.38, 0.05],
+        [0.62, 0.05],
+        [0.66, 0.135],
+        [0.62, 0.285],
+        [0.33, 0.335],
+      ),
+      section(
+        -0.4,
+        [0.34, 0.06],
+        [0.58, 0.06],
+        [0.63, 0.145],
+        [0.56, 0.275],
+        [0.3, 0.35],
+      ),
+    ],
+    ROUND,
+    [0.38, -0.4],
+  );
   layer(pod, ["carbon", "carbon", "crimson", "crimson"]);
+  joint(pod, 0.29, [2, 3]);
+  joint(pod, -0.16, [3]);
   const podEnd = (x: number): Point3[] =>
     Array.from({ length: 5 }, (_, n) => pod.crease(n, x).toArray() as Point3);
   body.both(
@@ -786,33 +887,38 @@ function makeSuperkart(): Part {
   }
 
   // Tail, with a hump behind the driver's head.
-  const tail = new Hull([
-    section(
-      -0.42,
-      [0, 0.05],
-      [0.29, 0.05],
-      [0.34, 0.17],
-      [0.26, 0.42],
-      [0, 0.5],
-    ),
-    section(
-      -0.68,
-      [0, 0.07],
-      [0.26, 0.07],
-      [0.31, 0.18],
-      [0.22, 0.35],
-      [0, 0.42],
-    ),
-    section(
-      -0.95,
-      [0, 0.11],
-      [0.17, 0.11],
-      [0.2, 0.17],
-      [0.14, 0.25],
-      [0, 0.28],
-    ),
-  ]);
+  const tail = new Hull(
+    [
+      section(
+        -0.42,
+        [0, 0.05],
+        [0.29, 0.05],
+        [0.34, 0.17],
+        [0.26, 0.42],
+        [0, 0.5],
+      ),
+      section(
+        -0.68,
+        [0, 0.07],
+        [0.26, 0.07],
+        [0.31, 0.18],
+        [0.22, 0.35],
+        [0, 0.42],
+      ),
+      section(
+        -0.95,
+        [0, 0.11],
+        [0.17, 0.11],
+        [0.2, 0.17],
+        [0.14, 0.25],
+        [0, 0.28],
+      ),
+    ],
+    ROUND,
+    [-0.42, -0.95],
+  );
   layer(tail, ["carbon", "carbon", "crimson", "crimson"]);
+  joint(tail, -0.62, [2, 3]);
   body.both("carbon", tail.end(-0.95, -1, 5));
   body.both(
     "carbon",
@@ -823,32 +929,36 @@ function makeSuperkart(): Part {
       ) as Point3[]),
     ),
   );
-  const hump = new Hull([
-    section(
-      -0.4,
-      [0, 0.36],
-      [0.13, 0.36],
-      [0.135, 0.5],
-      [0.07, 0.63],
-      [0, 0.65],
-    ),
-    section(
-      -0.6,
-      [0, 0.33],
-      [0.1, 0.33],
-      [0.1, 0.44],
-      [0.05, 0.53],
-      [0, 0.545],
-    ),
-    section(
-      -0.88,
-      [0, 0.26],
-      [0.03, 0.26],
-      [0.035, 0.29],
-      [0.02, 0.315],
-      [0, 0.32],
-    ),
-  ]);
+  const hump = new Hull(
+    [
+      section(
+        -0.4,
+        [0, 0.36],
+        [0.13, 0.36],
+        [0.135, 0.5],
+        [0.07, 0.63],
+        [0, 0.65],
+      ),
+      section(
+        -0.6,
+        [0, 0.33],
+        [0.1, 0.33],
+        [0.1, 0.44],
+        [0.05, 0.53],
+        [0, 0.545],
+      ),
+      section(
+        -0.88,
+        [0, 0.26],
+        [0.03, 0.26],
+        [0.035, 0.29],
+        [0.02, 0.315],
+        [0, 0.32],
+      ),
+    ],
+    ROUND,
+    [-0.4],
+  );
   layer(hump, [undefined, "crimson", "crimson", "crimson"]);
   body.both("carbon", hump.end(-0.4, 1, 5));
   body.add("suit", box([0.03, 0.16, 0.14], [-0.385, 0, 0.55], 0.1));
