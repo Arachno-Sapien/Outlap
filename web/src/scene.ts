@@ -45,12 +45,12 @@ import { Lens, timeWork } from "./lens.ts";
 import { type Look, PAINT } from "./look.ts";
 import { FAR, GRASS } from "./plants.ts";
 import { boxOf, crossing } from "./run.ts";
-import { makeBarriers, makeCircuit, makeHills } from "./scenery.ts";
+import { makeBarriers, makeCircuit, makeHills, makeLot } from "./scenery.ts";
 import { HORIZON, SKYLIGHT, Sky, SUN, SUNLIGHT } from "./sky.ts";
 import { Smoke } from "./smoke.ts";
 import type { CarSpec } from "./spec.ts";
 import { type Readout, WheelFace } from "./steering-wheel.ts";
-import { made, OLD_TARMAC, simplify, weather, wornPaint } from "./surfaces.ts";
+import { simplify, wornPaint } from "./surfaces.ts";
 import type { Cone, Point, Track } from "./track.ts";
 
 /** From the top of the picture to the bottom, degrees. */
@@ -145,7 +145,6 @@ export class TrackScene {
   readonly #hills = makeHills();
   #surroundings = new Group();
   #graphics: Graphics = "full";
-  readonly #ground: Mesh;
   #model: Object3D | undefined;
   #stage: Stage | undefined;
   /** Where the car is drawn, to make room for a menu. */
@@ -204,8 +203,6 @@ export class TrackScene {
     this.#scene.add(this.#hills, this.#sky.dome);
     this.#scene.add(makeCountry(), this.#smoke.points);
 
-    this.#ground = makeGround();
-    this.#scene.add(this.#ground);
     this.setModel(model);
     this.#spareWheel = model && steeringWheelOf(model);
     this.setGraphics("medium");
@@ -343,11 +340,9 @@ export class TrackScene {
     this.#track = track;
     this.#markings = makeMarkings(track);
     this.#cones = makeCones(track.cones);
-    // A circuit has its own land. The other tracks are on an open car park.
-    this.#ground.visible = !track.circuit;
     this.#surroundings = new Group().add(
       makeBarriers(track),
-      makeCircuit(track),
+      track.circuit ? makeCircuit(track) : makeLot(track),
     );
     this.#scene.add(this.#markings, this.#surroundings, ...this.#cones);
     for (const part of [this.#markings, this.#surroundings]) this.#adapt(part);
@@ -691,20 +686,6 @@ function makeCountry(): Mesh {
     new MeshStandardMaterial({ color: 0x85764f, roughness: 1 }),
   );
   mesh.position.z = -0.6;
-  return mesh;
-}
-
-/** An open car park, for the tracks that are laid out with cones. */
-function makeGround(): Mesh {
-  // Barriers keep the car well inside it.
-  const width = 1400;
-  const shape = new PlaneGeometry(width, width);
-  const places = shape.getAttribute("uv");
-  for (let i = 0; i < places.count; i++) {
-    places.setXY(i, places.getX(i) * width, places.getY(i) * width);
-  }
-  const mesh = new Mesh(shape, weather(made("tarmac", 0x6a6760), OLD_TARMAC));
-  mesh.receiveShadow = true;
   return mesh;
 }
 

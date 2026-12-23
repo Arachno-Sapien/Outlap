@@ -96,7 +96,7 @@ const twigs = () =>
         141 + away * Math.sin(angle),
       ];
       const hue = 72 + random() * 26;
-      const light = 13 + share * 20 + random() * 7;
+      const light = 17 + share * 25 + random() * 8;
       const colour = `hsl(${hue} ${38 + random() * 22}% ${light}%)`;
       const turn = angle + (random() - 0.5) * 2.2;
       leaf(context, x, y, turn, 18 + random() * 13, colour);
@@ -326,7 +326,7 @@ const blades = () =>
       const x = 14 + random() * 228;
       const high = 34 + random() * 84;
       const lean = (random() - 0.5) * 56;
-      context.strokeStyle = `hsl(${44 + random() * 30} ${28 + random() * 22}% ${28 + random() * 28}%)`;
+      context.strokeStyle = `hsl(${40 + random() * 26} ${20 + random() * 18}% ${30 + random() * 28}%)`;
       context.lineWidth = 1.4 + random() * 2;
       context.beginPath();
       // Upside down, because the picture isn't turned over like a photograph is.
@@ -373,17 +373,17 @@ const KINDS = {
   tree: {
     near: () => tree(30, 1.45),
     far: () => tree(8, 2.5),
-    tint: [0.86, 0.95, 0.62],
+    tint: [1.2, 1.18, 0.82],
   },
   bush: {
     near: () => bush(11, 0.95),
     far: () => bush(4, 1.4),
-    tint: [1, 0.96, 0.7],
+    tint: [1.3, 1.2, 0.85],
   },
   palm: {
     near: () => palm(17, 5),
     far: () => palm(9, 2),
-    tint: [0.95, 1, 0.8],
+    tint: [1.25, 1.25, 0.95],
   },
   grass: { near: tuft, far: undefined, tint: [1, 0.96, 0.8] },
 } as const;

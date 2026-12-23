@@ -47,7 +47,7 @@ import {
   weather,
   wornPaint,
 } from "./surfaces.ts";
-import { isInside, type Point, type Track } from "./track.ts";
+import { fenced, isInside, type Point, type Track } from "./track.ts";
 
 const WALL = { height: 0.9, thickness: 0.18 };
 
@@ -267,6 +267,13 @@ const MARKED = 96;
  * What years of racing leave on a track, seen from above with the left edge on the
  * left: rubber in red, newer patches in green, joints and cracks in blue.
  */
+function marks(): Texture {
+  sharedMarks ??= makeMarks();
+  return sharedMarks;
+}
+/** One for all tracks, so that none leaves its own behind. */
+let sharedMarks: Texture | undefined;
+
 function makeMarks(): Texture {
   const [wide, high] = [512, 2048];
   const { element, context } = canvas(wide, high);
@@ -405,7 +412,7 @@ function road(circuit: Circuit, lap: Lap): Object3D[] {
       a: 1,
       b: -1,
     }),
-    weather(tarmac(0x6d6a63), RACED_ON, { marks: makeMarks() }),
+    weather(tarmac(0x6d6a63), RACED_ON, { marks: marks() }),
   );
   surface.name = "road";
   surface.receiveShadow = true;
@@ -560,6 +567,7 @@ function greenery(circuit: Circuit, lap: Lap) {
     if (isFree(place, clear - 2))
       (random() < 0.5 ? trees : bushes)?.push(place);
   }
+  const old = circuit.old.map((corners) => corners.map(toPoint));
   // Grass that nobody mows, thickest along the edge of the track.
   const isPaved = (at: number, side: "left" | "right", out: number) =>
     circuit.runoffs.some(([from, to, where, width]) => {
@@ -569,7 +577,7 @@ function greenery(circuit: Circuit, lap: Lap) {
     }) ||
     circuit.kerbs.some(
       ([from, to, where]) =>
-        where === side && at > from && at < to && out < KERB + 0.1,
+        where === side && at > from - 1 && at < to + 1 && out < KERB + 0.4,
     ) ||
     (side === "left" &&
       circuit.pits !== undefined &&
@@ -582,6 +590,9 @@ function greenery(circuit: Circuit, lap: Lap) {
         if (random() < 0.35 + 0.35 * Math.sin(at / 5.7 + out)) continue;
         const place = lap.beside(at + random() * 0.5, side, out);
         if (isPaved(at, side, out)) continue;
+        // A few weeds come up through the cracks of old tarmac.
+        const isOld = old.some((outline) => isInside(outline, place));
+        if (isOld && random() < 0.88) continue;
         const isOnRoad = middle.some(
           ({ x, y, left, right }) =>
             Math.hypot(x - place.x, y - place.y) < Math.min(left, right) - 0.1,
@@ -628,6 +639,171 @@ export function makeCircuit(track: Track): Group {
   return group;
 }
 
+/** Dry ground that nobody waters, with grass where some rain collects. */
+const DRY = `
+  vec3 broad = diffuseColor.rgb;
+  float patchy = blot(vMetres / 47.0) * 0.6 + blot(vMetres.yx / 11.3) * 0.4;
+  vec3 grown = texture2D(grass, vMetres / 2.0).rgb / 0.052 * vec3(0.27, 0.235, 0.105);
+  diffuseColor.rgb = mix(broad, grown, 0.75 * smoothstep(0.36, 0.62, patchy));
+  diffuseColor.rgb *= 0.72 + 0.56 * blot(vMetres / 131.0);`;
+
+/** A yard laid in strips, with tar in the joints and oil where cars have stood. */
+const YARD = `${OLD_TARMAC}
+  vec2 strip = (vMetres + 0.5 * blot(vMetres / 9.0)) / vec2(17.0, 6.0);
+  vec2 off = (0.5 - abs(fract(strip) - 0.5)) * vec2(17.0, 6.0);
+  vec2 blur = fwidth(vMetres) + 0.012;
+  vec2 joint = (1.0 - smoothstep(vec2(0.0), blur, off - 0.018)) * 0.03 / blur;
+  float tar = min(max(joint.x, joint.y), 1.0);
+  float oil = smoothstep(0.62, 0.8, blot(vMetres / 7.3)) * smoothstep(0.4, 0.7, blot(vMetres / 31.0));
+  diffuseColor.rgb *= 1.0 - 0.55 * tar - 0.4 * oil * (1.0 - tar);
+  worn -= 0.2 * tar + 0.25 * oil;`;
+
+/** Only the rubber on a track, for laying over other tarmac. */
+const RUBBERED = `
+  vec3 mark = texture2D(marks, vec2(0.5 - 0.5 * vLane.x, vLane.y / ${MARKED.toFixed(1)})).rgb;
+  diffuseColor.a = 0.62 * min(mark.r * (0.4 + blot(vec2(vLane.y / 131.0, 0.3))), 1.0);`;
+
+/**
+ * The test ground for a track that is laid out with cones: a fenced yard of old
+ * tarmac with garages beside it, as big as the track needs.
+ */
+export function makeLot(track: Track): Group {
+  const group = new Group();
+  const corners = (fenced(track).barriers ?? []).flat();
+  const [xs, ys] = [corners.map(({ x }) => x), corners.map(({ y }) => y)];
+  const [left, right] = [Math.min(...xs), Math.max(...xs)];
+  const [low, high] = [Math.min(...ys), Math.max(...ys)];
+  /** The yard and this much round it, laid out in metres. */
+  const slab = (
+    room: number,
+    height: number,
+    material: MeshStandardMaterial,
+  ) => {
+    const shape = new PlaneGeometry(
+      right - left + 2 * room,
+      high - low + 2 * room,
+    );
+    shape.translate((left + right) / 2, (low + high) / 2, height);
+    const [at, places] = [
+      shape.getAttribute("position"),
+      shape.getAttribute("uv"),
+    ];
+    for (let i = 0; i < at.count; i++) places.setXY(i, at.getX(i), at.getY(i));
+    return flat(shape, material);
+  };
+  const APRON = 3;
+  const land = weather(made("earth", 0x9a8154, 0.9), DRY, {
+    grass: photo("grass"),
+  });
+  group.add(
+    slab(900, -0.03, land),
+    slab(APRON, 0, weather(made("tarmac", 0x6a6760, 0.7), YARD)),
+  );
+
+  // Cars have driven this course before.
+  const driven = track.lanes.map(({ line, halfWidth }) => {
+    const beside = (side: 1 | -1) =>
+      line.map((at, i) => {
+        const [from, to] = [line[i - 1] ?? at, line[i + 1] ?? at];
+        const [dx, dy] = [to.x - from.x, to.y - from.y];
+        const reach = (side * halfWidth) / (Math.hypot(dx, dy) || 1);
+        return { x: at.x - dy * reach, y: at.y + dx * reach };
+      });
+    let gone = 0;
+    const along = line.map((at, i) => {
+      const from = line[i - 1] ?? at;
+      gone += Math.hypot(at.x - from.x, at.y - from.y);
+      return gone;
+    });
+    return ribbon(beside(1), beside(-1), 0.006, undefined, {
+      along,
+      a: 1,
+      b: -1,
+    });
+  });
+  const rubber = new MeshStandardMaterial({
+    color: 0x0c0c0d,
+    transparent: true,
+    roughness: 0.7,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  if (driven.length > 0) {
+    const laid = weather(rubber, RUBBERED, { marks: marks() });
+    group.add(flat(mergeGeometries(driven), laid));
+  }
+
+  // Garages along one side, two sheds, and lights at the corners.
+  const [middle, back] = [(left + right) / 2, high + 17];
+  const plots: Circuit["buildings"] = [
+    {
+      at: [middle, back],
+      size: [49, 9, 5.5],
+      angle: 0,
+      roof: "#a9bfd0",
+      wall: "#d9d3c4",
+    },
+    {
+      at: [middle + 47, back + 6],
+      size: [22, 15, 7.5],
+      angle: 0,
+      roof: "#b3b1a6",
+      wall: "#8f9ca6",
+    },
+    {
+      at: [left - 16, low + 6],
+      size: [10, 6, 3.6],
+      angle: 90,
+      roof: "#b0664a",
+      wall: "#d8cdb8",
+    },
+  ];
+  group.add(...plots.map(building));
+  const OFF = 2.2;
+  group.add(
+    floodlights([
+      [left - OFF, low - OFF],
+      [right + OFF, low - OFF],
+      [right + OFF, high + OFF],
+      [left - OFF, high + OFF],
+    ]),
+  );
+
+  const random = seeded(29);
+  /** Somewhere outside the fence, between these distances from it. */
+  const outside = (near: number, far: number): Point => {
+    const [wide, deep] = [right - left, high - low];
+    const out = near + (far - near) * random();
+    const at = random() * 2 * (wide + deep);
+    if (at < wide) return { x: left + at, y: low - out };
+    if (at < 2 * wide) return { x: left + at - wide, y: high + out };
+    if (at < 2 * wide + deep) return { x: left - out, y: low + at - 2 * wide };
+    return { x: right + out, y: low + at - 2 * wide - deep };
+  };
+  const isFree = ({ x, y }: Point) =>
+    plots.every(({ at, size }) => {
+      const reach = Math.max(size[0], size[1]) / 2 + 3;
+      return (
+        Math.abs(x - at[0]) > reach || Math.abs(y - at[1]) > size[1] / 2 + 6
+      );
+    });
+  const scatter = (count: number, near: number, far: number) =>
+    Array.from({ length: count }, () => outside(near, far)).filter(isFree);
+  const round = 2 * (right - left + high - low);
+  group.add(
+    ...plants("tree", scatter(Math.min(round / 5, 260), 9, 110), random),
+    ...plants("palm", scatter(Math.min(round / 14, 90), 40, 150), random),
+    ...plants("bush", scatter(Math.min(round / 4, 260), 5, 80), random),
+    ...plants(
+      "grass",
+      scatter(Math.min(round * 7, 9000), APRON + 0.2, 12),
+      random,
+    ),
+  );
+  return group;
+}
+
 /** Low walls the car can't get through, with a wire fence on the tall ones. */
 export function makeBarriers(track: Track): Group {
   const group = new Group();
@@ -665,7 +841,7 @@ export function makeBarriers(track: Track): Group {
       return Math.abs(along) < size[0] / 2 && Math.abs(across) < size[1] / 2;
     });
   };
-  const fences = circuit?.barriers ? 2 : circuit?.fence ? 1 : 0;
+  const fences = circuit?.barriers ? 2 : 1;
   const band = WALL.height * 0.72;
   (track.barriers ?? []).forEach((line, index) => {
     let along = 0;
