@@ -44,6 +44,7 @@ import {
   wing,
   writeCar,
 } from "./build.ts";
+import { makeSteeringWheel } from "./steering-wheel.ts";
 
 // ------------------------------------------------------------- flat bodywork
 
@@ -177,29 +178,6 @@ function makeWheel(radius: number, width: number, spokes: number): Part {
   return wheel;
 }
 
-/** Lies in x and y with the driver above it, flat at the bottom. */
-function makeSteeringWheel(): Part {
-  const steering = new Part();
-  const rim: Point3[] = [
-    [-0.075, 0.06, 0],
-    [-0.05, 0.115, 0],
-    [0.02, 0.13, 0],
-    [0.09, 0.08, 0],
-    [0.105, 0, 0],
-    [0.09, -0.08, 0],
-    [0.02, -0.13, 0],
-    [-0.05, -0.115, 0],
-    [-0.075, -0.06, 0],
-    [-0.075, 0.06, 0],
-  ];
-  steering.add("suit", tube(rim, 0.0125, 60, 8));
-  steering.both("gunmetal", rod([0, 0.02, -0.01], [0.01, 0.125, 0], 0.008));
-  steering.add("gunmetal", rod([0, 0, -0.01], [-0.07, 0, 0], 0.008));
-  steering.add("carbon", box([0.06, 0.09, 0.02], [0.005, 0, 0]));
-  steering.add("light", box([0.022, 0.06, 0.003], [0.012, 0, 0.011]));
-  return steering;
-}
-
 /** A bucket seat, leaning back by its last row. */
 function addSeat(part: Part, rows: [x: number, z: number, half: number][]) {
   const across = 11;
@@ -234,7 +212,7 @@ function assemble(
   spec: typeof ev | typeof cv,
   wheels: { front: Part; rear: Part; radii: [front: number, rear: number] },
   column: Point3,
-  driver: Pick<Parameters<typeof addDriver>[3], "eyes" | "elbow">,
+  driver: Pick<Parameters<typeof addDriver>[2], "eyes" | "elbow">,
 ): Group {
   const { wheelbase, track_front, track_rear } = spec.chassis;
   const kart = new Group();
@@ -255,18 +233,14 @@ function assemble(
   const holder = place(new Group(), column);
   holder.name = "Steering_Column";
   holder.rotation.set(0.62, Math.PI, 0);
-  const face = new Matrix4().set(
-    ...([0, -1, 0, 0] as const),
-    ...([1, 0, 0, 0] as const),
-    ...([0, 0, 1, 0] as const),
-    ...([0, 0, 0, 1] as const),
+  const steeringWheel = makeSteeringWheel().build(
+    "Steering_Wheel",
+    new Matrix4(),
   );
-  const steeringWheel = makeSteeringWheel().build("Steering_Wheel", face);
   holder.add(steeringWheel);
   kart.add(holder);
-  addDriver(kart, steeringWheel, face, {
+  addDriver(kart, steeringWheel, {
     ...driver,
-    grip: [0.02, 0.13, 0],
     radius: 0.034,
   });
   return kart;

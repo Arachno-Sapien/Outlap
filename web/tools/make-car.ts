@@ -39,6 +39,7 @@ import {
   wing,
   writeCar,
 } from "./build.ts";
+import { makeSteeringWheel } from "./steering-wheel.ts";
 
 const { wheelbase, track_front, track_rear } = reference.chassis;
 const TYRE = reference.tyres;
@@ -829,21 +830,6 @@ function makeWheel(): Part {
   return wheel;
 }
 
-// ----------------------------------------------------------- steering wheel
-
-/** Lies in x and y with the driver above it. */
-const steering = new Part();
-const grip = (side: number): Point3[] => [
-  [0.05, side * 0.055, 0],
-  [0.048, side * 0.105, 0],
-  [0.01, side * 0.127, 0],
-  [-0.045, side * 0.115, 0],
-  [-0.06, side * 0.06, 0],
-];
-steering.add("suit", tube(grip(1), 0.0115, 24), tube(grip(-1), 0.0115, 24));
-steering.add("carbon", box([0.115, 0.13, 0.014], [0, 0, 0]));
-steering.add("marking", box([0.02, 0.075, 0.004], [0.022, 0, 0.009]));
-
 // ------------------------------------------------------------------ writing
 
 const car = new Group();
@@ -865,14 +851,15 @@ for (const [name, x, y] of [
 const column = place(new Group(), [0.175, 0, 0.585]);
 column.name = "Steering_Column";
 column.rotation.set(0.45, Math.PI, 0);
-const face = new Matrix4().set(0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-const steeringWheel = steering.build("Steering_Wheel", face);
+const steeringWheel = makeSteeringWheel().build(
+  "Steering_Wheel",
+  new Matrix4(),
+);
 column.add(steeringWheel);
 car.add(column);
-addDriver(car, steeringWheel, face, {
+addDriver(car, steeringWheel, {
   eyes: [HEAD[0] + 0.06, 0, HEAD[2] + 0.02],
   elbow: [0.0, 0.205, 0.5],
-  grip: [0.012, 0.124, 0],
   radius: 0.036,
 });
 

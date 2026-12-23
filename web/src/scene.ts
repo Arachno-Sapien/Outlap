@@ -34,13 +34,20 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { boxCar, type CarParts, fitModel, turnSteeringWheel } from "./car.ts";
+import {
+  boxCar,
+  type CarParts,
+  fitModel,
+  steeringWheelOf,
+  turnSteeringWheel,
+} from "./car.ts";
 import type { CarState } from "./car-state.ts";
 import { type Look, PAINT } from "./look.ts";
 import { boxOf, crossing } from "./run.ts";
 import { makeBarriers, makeCircuit, makeHills } from "./scenery.ts";
 import { HORIZON, Sky, SUN } from "./sky.ts";
 import type { CarSpec } from "./spec.ts";
+import { type Readout, WheelFace } from "./steering-wheel.ts";
 import type { Cone, Point, Track } from "./track.ts";
 
 /** From the top of the picture to the bottom, degrees. */
@@ -128,6 +135,10 @@ export class TrackScene {
   #stage: Stage | undefined;
   /** Where the car is drawn, to make room for a menu. */
   #aside = { x: 0, y: 0 };
+  /** What is printed and shown on the steering wheel. */
+  readonly #face = new WheelFace();
+  /** For cars that players bring, which have none that turns. */
+  readonly #spareWheel: Object3D | undefined;
   #parts: CarParts = {
     car: new Group(),
     body: new Group(),
@@ -180,6 +191,7 @@ export class TrackScene {
     // Before the sky joins the scene, because this borrows it.
     this.#reflection = this.#sky.reflection(this.#renderer);
     this.setModel(model);
+    this.#spareWheel = model && steeringWheelOf(model);
     this.#scene.add(this.#sky.dome);
     this.setGraphics("full");
   }
@@ -339,9 +351,13 @@ export class TrackScene {
   /** Builds the car to the measurements in the spec. */
   setCar(spec: CarSpec) {
     this.#scene.remove(this.#parts.car);
+    this.#face.takeOff();
     // The model's own shapes are used again, and load themselves back in.
     dispose(this.#parts.car);
-    this.#parts = this.#model ? fitModel(this.#model, spec) : boxCar(spec);
+    this.#parts = this.#model
+      ? fitModel(this.#model, spec, this.#spareWheel)
+      : boxCar(spec);
+    if (this.#spareWheel) this.#face.attachTo(this.#parts.steeringWheel);
     this.#parts.car.add(makeShadow(spec));
     const { front, back } = boxOf(spec);
     this.#size = Math.sqrt((front + back) / USUAL_LENGTH);
@@ -423,6 +439,11 @@ export class TrackScene {
     this.#glance = 0;
   }
 
+  /** Shows this on the steering wheel, if it can be seen. */
+  readOut(readout: Readout, seconds: number) {
+    if (this.view === "driver") this.#face.show(readout, seconds);
+  }
+
   draw(pose: Pose, seconds: number) {
     this.#moveCones(Math.min(seconds, 0.1));
     const { car, body, wheels } = this.#parts;
@@ -456,7 +477,7 @@ export class TrackScene {
     camera.up.set(0, 0, 1).applyQuaternion(lean);
     const ahead = new Vector3(Math.cos(this.#glance), Math.sin(this.#glance));
     // A little down, to have the steering wheel in the picture.
-    ahead.z = -0.27;
+    ahead.z = -0.31;
     camera.lookAt(camera.position.clone().add(ahead.applyQuaternion(lean)));
     // On a narrow screen it sees higher and lower instead of less to the sides.
     const { tan, atan } = Math;

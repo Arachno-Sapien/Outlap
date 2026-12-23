@@ -56,6 +56,8 @@ export const MATERIALS = {
   visor: material(0x08090b, 0.08, 0.5),
   light: glowing(0xfdf6e3),
   tail: glowing(0xff2a1c),
+  /** Buttons and dials, whose shapes bring a colour of their own. */
+  switches: Object.assign(material(0xffffff, 0.5), { vertexColors: true }),
 };
 export type Colour = keyof typeof MATERIALS;
 
@@ -82,7 +84,8 @@ export class Part {
     for (const [colour, shapes] of this.#shapes) {
       const plain = shapes.map((shape) => {
         const copy = shape.index ? shape.toNonIndexed() : shape.clone();
-        for (const extra of ["uv", "color"]) copy.deleteAttribute(extra);
+        copy.deleteAttribute("uv");
+        if (colour !== "switches") copy.deleteAttribute("color");
         return copy;
       });
       const merged = mergeVertices(mergeGeometries(plain), 1e-5);
@@ -660,27 +663,33 @@ function makeGlove(side: number): Part {
   return glove;
 }
 
+/** Where the left hand holds the wheel: up, to the left and to the driver. */
+const GRIP: Point3 = [0.004, 0.132, -0.004];
+/** From up, left and towards the driver to glTF's axes on the wheel. */
+const TO_WHEEL = new Matrix4().set(
+  ...([0, -1, 0, 0] as const),
+  ...([1, 0, 0, 0] as const),
+  ...([0, 0, 1, 0] as const),
+  ...([0, 0, 0, 1] as const),
+);
+
 interface Driver {
   /** Where the driver looks from. The game puts its camera there. */
   eyes: Point3;
   /** The left elbow. */
   elbow: Point3;
-  /** Where the left hand holds the steering wheel, as seen on the wheel. */
-  grip: Point3;
   /** Of the forearm, m. */
   radius: number;
 }
 
 /**
  * The parts of the driver that move. The hands are on the steering wheel and turn
- * with it, and the game points each forearm from its elbow at its hand. `face`
- * is what turned the steering wheel into glTF's axes.
+ * with it, and the game points each forearm from its elbow at its hand.
  */
 export function addDriver(
   car: Group,
   steeringWheel: Group,
-  face: Matrix4,
-  { eyes, elbow, grip, radius }: Driver,
+  { eyes, elbow, radius }: Driver,
 ) {
   const seen = place(new Group(), eyes);
   seen.name = "Driver_Eyes";
@@ -689,9 +698,9 @@ export function addDriver(
     ["L", 1],
     ["R", -1],
   ] as const) {
-    const [x, y, z] = grip;
-    const hand = makeGlove(side).build(`Hand_${name}`, face);
-    hand.position.copy(v([x, side * y, z]).applyMatrix4(face));
+    const [x, y, z] = GRIP;
+    const hand = makeGlove(side).build(`Hand_${name}`, TO_WHEEL);
+    hand.position.copy(v([x, side * y, z]).applyMatrix4(TO_WHEEL));
     steeringWheel.add(hand);
     car.updateMatrixWorld(true);
     const at = place(new Group(), [elbow[0], side * elbow[1], elbow[2]]);

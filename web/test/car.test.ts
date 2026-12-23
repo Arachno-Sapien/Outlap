@@ -7,9 +7,21 @@ import kartCv from "../../cars/kart-cv.json" with { type: "json" };
 import kartEv from "../../cars/kart-ev.json" with { type: "json" };
 import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
-import { fitModel, readModel, turnSteeringWheel } from "../src/car.ts";
+import {
+  fitModel,
+  readModel,
+  steeringWheelOf,
+  turnSteeringWheel,
+} from "../src/car.ts";
 import { boxOf } from "../src/run.ts";
 import type { CarSpec } from "../src/spec.ts";
+import {
+  BUTTONS,
+  DIALS,
+  LIGHTS,
+  lightsFor,
+  SCREEN,
+} from "../src/steering-wheel.ts";
 
 const spec = ev as CarSpec;
 const near = (actual: number, wanted: number, within = 1e-6) =>
@@ -175,14 +187,50 @@ test("a car without a driver gets a seat with a view, and a steering wheel", () 
   };
   assert.ok(seen().z > 0.8, "over what is in front");
   assert.equal(parts.arms.length, 0);
-  // The top of the wheel is along its x.
+  // The top of the wheel is along its y.
   const top = () => {
     parts.car.updateMatrixWorld(true);
-    return placeOf(parts.steeringWheel, 0.1);
+    return placeOf(parts.steeringWheel, 0, 0.1);
   };
   near(top().y, 0);
   turnSteeringWheel(parts, 0.5);
   assert.ok(top().y > 0.04, "turns to the left");
+});
+
+test("a car that a player brings borrows the game's steering wheel, without hands", async () => {
+  const wheel = steeringWheelOf(await readModel(new Uint8Array(file).buffer));
+  assert.ok(wheel);
+  assert.equal(wheel.getObjectByName("Hand_L"), undefined);
+  const { steeringWheel } = fitModel(toyModel(), spec, wheel);
+  assert.equal(steeringWheel.name, "Steering_Wheel");
+  // The next car gets one too.
+  assert.notEqual(
+    fitModel(toyModel(), spec, wheel).steeringWheel,
+    steeringWheel,
+  );
+});
+
+test("nothing on the steering wheel is on top of anything else", () => {
+  const round = [...BUTTONS, ...DIALS];
+  round.forEach((a, i) => {
+    for (const b of round.slice(i + 1)) {
+      const apart = Math.hypot(a.x - b.x, a.y - b.y);
+      assert.ok(apart > a.radius + b.radius + 0.002, `${apart}`);
+    }
+    const [across, up] = [Math.abs(a.x - SCREEN.x), Math.abs(a.y - SCREEN.y)];
+    assert.ok(
+      across > SCREEN.width / 2 + a.radius || up > SCREEN.height / 2 + a.radius,
+      `on the screen at ${a.x}, ${a.y}`,
+    );
+  });
+});
+
+test("the shift lights come on one after the other, and all at the limit", () => {
+  assert.equal(lightsFor(0), 0);
+  assert.equal(lightsFor(0.5), 0);
+  assert.ok(lightsFor(0.75) > 4 && lightsFor(0.75) < 11);
+  assert.equal(lightsFor(0.97), LIGHTS);
+  assert.equal(lightsFor(1.3), LIGHTS);
 });
 
 test("wheels roll forwards and steer to the left", () => {

@@ -92,9 +92,14 @@ function turned(...children: Object3D[]): Group {
 
 /**
  * Stretches a model to the measurements in the spec. The physics decides where
- * the wheels are, so they go there, and the body is fitted between them.
+ * the wheels are, so they go there, and the body is fitted between them. `spare`
+ * is a steering wheel for a model without one that turns.
  */
-export function fitModel(model: Object3D, spec: CarSpec): CarParts {
+export function fitModel(
+  model: Object3D,
+  spec: CarSpec,
+  spare?: Object3D,
+): CarParts {
   const copy = model.clone();
   copy.updateMatrixWorld(true);
   const found = WHEELS.map((name) => {
@@ -164,7 +169,8 @@ export function fitModel(model: Object3D, spec: CarSpec): CarParts {
     eyes,
     arms: armsIn(copy),
     steeringWheel:
-      copy.getObjectByName("Steering_Wheel") ?? plainSteeringWheel(eyes),
+      copy.getObjectByName("Steering_Wheel") ??
+      hang(spare?.clone() ?? plainSteeringWheel(), eyes),
   };
 }
 
@@ -226,23 +232,45 @@ function eyesIn(body: Object3D, car: Object3D, spec: CarSpec): Object3D {
   return eyes;
 }
 
-/** A steering wheel for a car whose own one can't be told from the rest. */
-function plainSteeringWheel(eyes: Object3D): Object3D {
-  const dark = new MeshLambertMaterial({ color: 0x17191c });
-  const mark = new MeshLambertMaterial({ color: 0xffd02b });
-  const wheel = new Group();
-  wheel.add(
-    new Mesh(new TorusGeometry(0.125, 0.012, 12, 48), dark),
-    new Mesh(new BoxGeometry(0.045, 0.235, 0.012), dark),
-    // Up is x, so the mark at the top shows how far it is turned.
-    new Mesh(new BoxGeometry(0.0265, 0.022, 0.0265), mark).translateX(0.125),
-  );
+/**
+ * Hangs a steering wheel in front of these eyes, for a car whose own one can't be
+ * told from the rest. On the wheel x is to the right, y up and z to the driver.
+ */
+function hang(wheel: Object3D, eyes: Object3D): Object3D {
   const column = new Group();
-  // Facing the driver, and leaning away at the top.
-  column.position.set(0.4, 0, -0.2);
-  column.rotation.y = -Math.PI / 2 + 0.45;
+  // It leans away from the driver at the top.
+  const [sin, cos] = [Math.sin(0.45), Math.cos(0.45)];
+  column.quaternion.setFromRotationMatrix(
+    new Matrix4().makeBasis(
+      new Vector3(0, -1, 0),
+      new Vector3(sin, 0, cos),
+      new Vector3(-cos, 0, sin),
+    ),
+  );
+  column.position.set(0.4, 0, -0.21);
   column.add(wheel);
   eyes.add(column);
+  return wheel;
+}
+
+/** A plain ring, for when there is no better one. */
+function plainSteeringWheel(): Object3D {
+  const dark = new MeshLambertMaterial({ color: 0x17191c });
+  const mark = new MeshLambertMaterial({ color: 0xffd02b });
+  return new Group().add(
+    new Mesh(new TorusGeometry(0.125, 0.012, 12, 48), dark),
+    new Mesh(new BoxGeometry(0.235, 0.045, 0.012), dark),
+    // At the top, to show how far it is turned.
+    new Mesh(new BoxGeometry(0.022, 0.0265, 0.0265), mark).translateY(0.125),
+  );
+}
+
+/** The steering wheel of a model by itself, without the driver's hands. */
+export function steeringWheelOf(model: Object3D): Object3D | undefined {
+  const wheel = model.getObjectByName("Steering_Wheel")?.clone();
+  for (const side of ["L", "R"]) {
+    wheel?.getObjectByName(`Hand_${side}`)?.removeFromParent();
+  }
   return wheel;
 }
 
@@ -305,6 +333,6 @@ export function boxCar(spec: CarSpec): CarParts {
     car.add(steer);
     return { steer, spin };
   });
-  const steeringWheel = plainSteeringWheel(eyes);
+  const steeringWheel = hang(plainSteeringWheel(), eyes);
   return { car, body, wheels, eyes, steeringWheel, arms: [] };
 }
