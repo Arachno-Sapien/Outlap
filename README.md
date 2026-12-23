@@ -9,9 +9,9 @@
 
 Outlap is a browser racing game for Formula Student cars and go-karts. Bring the 3D model of your own car, set its specs and drive it. The specs change how the car handles.
 
-**[Play it at outlap-game.pages.dev](https://outlap-game.pages.dev)**. There is nothing to install, and it needs a keyboard, a gamepad or a steering wheel.
+**[Play it at outlap-game.pages.dev](https://outlap-game.pages.dev)**. There is nothing to install, and it runs on computers, tablets and phones.
 
-**What works today:** an original Formula Student car and two karts on Kari Motor Speedway and two kart tracks in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose from four motors and nine engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
+**What works today:** an original Formula Student car and two karts on Kari Motor Speedway and two kart tracks in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad, steering wheel or touch screen, from behind the car or from the driver's seat. You can also draw your own track or load one from a cone file. Choose from four motors and nine engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
 
 **What is only planned:** a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
@@ -37,17 +37,20 @@ Open http://localhost:5173. The first start takes longer because it compiles the
 
 ## Controls
 
-| | Keyboard | Gamepad |
-|---|---|---|
-| Throttle | Up or W | Right trigger |
-| Brake | Down or S | Left trigger |
-| Steer | Left and Right, or A and D | Left stick |
-| Gear up, gear down | E, Q | Right bumper, left bumper |
-| Reset the car | R | Y (the top button) |
-| Hide the menus | H | |
-| Sound off and on | M | |
+| | Keyboard | Gamepad | Phone or tablet |
+|---|---|---|---|
+| Throttle | Up or W | Right trigger | Up, on the left |
+| Brake | Down or S | Left trigger | Down, on the left |
+| Steer | Left and Right, or A and D | Left stick | Left and right, on the right |
+| Gear up, gear down | E, Q | Right bumper, left bumper | G+, G− |
+| Reset the car | R | Y (the top button) | R |
+| Driver's view | C | | "Driver's view" at the top |
+| Hide the menus | H | | "Hide all" at the top |
+| Sound off and on | M | | |
 
 The default car is electric and has one gear. Pick an engine on the Car page to use the gearbox.
+
+On a touch screen the buttons come up by themselves, and "Buttons" at the top turns them off for a gamepad. A thumb can slide from one to the next. Tap anywhere else to bring the menus back.
 
 Holding a steering key turns the front wheels to the angle where they grip best. Letting go points them the way the car is moving, which helps to catch a slide. Sticks work the same way.
 
@@ -58,6 +61,12 @@ For a steering wheel, press "Steering wheel" under Controls and move each contro
 The game goes Home, Car, Track, Race, with Back and Next on the way. The browser's own Back button works too. Your name goes next to your best times and never leaves your browser. Drag the car to turn it round.
 
 In a race, menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to light for slow computers, and the game does that by itself if it runs below 40 frames a second.
+
+### The driver's view
+
+![The view from the seat of a red race car in a left turn. Red gloves hold the steering wheel with the right hand high, the front tyres point left, and yellow springs lie across the nose.](docs/driver-view.jpg)
+
+The steering wheel turns with the front wheels, and the driver's arms go with it. In your own car the game works out where the driver sits and adds a plain steering wheel. If the model has one of its own, that stays still, because the game can't tell it from the rest.
 
 ## Sound
 

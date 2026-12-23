@@ -30,6 +30,7 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | The kart tracks are two real ones | The plan was one. Meco Kartopia and Aruani Grid were both clear enough on satellite imagery to measure like Kari, and they drive differently: long straights and hairpins against wide, flowing bends. Their corners match a published description and a published map, and tests hold them to it. |
 | What a circuit needs is all in its file | The pit lane, the grid, the size of the land and the colours of the kerbs were written into the code for Kari. Now another circuit is one more JSON file. |
 | Barriers and grass sit beside `step()`, not inside it | The contract stays as agreed. `step()` moves the car as if it were alone, then `Car::collide` takes it back out of a wall. Grass is the same car with less grip, by how many wheels are on it, so it doesn't pull to one side. |
+| Thumbs press the same keys as a keyboard | The buttons on the screen hold down the arrow keys, so they get the same help with steering and pedals and need no code of their own in the car. A thumb that wanders off a button keeps pressing it, because nobody looks at their thumbs. |
 | Menus are panels that float, and step aside while driving | Everything at once left no room for the view. Each can be pinned, moved or closed, and H hides them all. |
 | The game is four pages: Home, Car, Track, Race | Starting on the track left people to find everything else in menus. Each page does one job, with Back and Next, and the page is in the address so the browser's Back button works. They share one 3D view, so nothing loads in between. |
 | Engines are described by type and size, and only set `CarSpec` values | Same reason as the made-up names. An engine brings its torque curve, gearbox and weight. The number of cylinders is only used for the sound, so it stays out of the contract. |
@@ -128,6 +129,8 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [x] Screen layout: a bar with floating panels to pin, move and hide, a map and a dash
 - [x] Sound: motor or engine, tyres, wind, grass, cones and barriers, made in the browser with no sound files. Measured for pitch, loudness and clipping, but still to be judged by ear
 - [x] Pages: Home, Car, Track and Race, with Back and Next. The Car page has a 3D preview, colours, and five engines brought forward from Phase 4
+- [x] Driver's view, with a steering wheel and arms that turn. C, or a button at the top
+- [x] Buttons on the screen for phones and tablets: pedals on the left, steering on the right, reset above it. Tried with simulated fingers at six screen sizes, not yet on a real phone
 - [x] Put it online, on Cloudflare: https://outlap-game.pages.dev. Held back until players could bring their own cars
 
 Done when five people have driven it and want another go.
