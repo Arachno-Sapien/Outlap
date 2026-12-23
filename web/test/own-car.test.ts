@@ -1,0 +1,314 @@
+// Tests for turning a player's GLB file into a car.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  Box3,
+  BoxGeometry,
+  CylinderGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+  SphereGeometry,
+  Vector3,
+} from "three";
+import { fitModel } from "../src/car.ts";
+import { findWheels, type Wheels, wheelsAt } from "../src/find-wheels.ts";
+import {
+  buildCar,
+  CarFileError,
+  checkFile,
+  guessWheelbase,
+  isFitted,
+  openFile,
+  specFor,
+} from "../src/own-car.ts";
+import {
+  countTriangles,
+  gather,
+  sprinkle,
+  thinOut,
+  turnShapes,
+} from "../src/shapes.ts";
+import { checkSpec } from "../src/wasm/outlap_wasm.js";
+import { spec } from "./drive.ts";
+
+const near = (actual: number, wanted: number, within: number, what = "") =>
+  assert.ok(
+    Math.abs(actual - wanted) <= within,
+    `${what} ${actual}, not ${wanted}`,
+  );
+
+interface Rough {
+  base: number;
+  track: number;
+  front: number;
+  rear: number;
+  width: number;
+  /** Sides on each tyre. */
+  sides: number;
+}
+const FORMULA = { base: 1.6, track: 1.2, front: 0.23, rear: 0.23, width: 0.2 };
+
+/** A crude racing car in glTF's axes: z forward, x left and y up. */
+function crude(options: Partial<Rough> = {}): Group {
+  const { base, track, front, rear, width, sides } = {
+    ...{ ...FORMULA, sides: 20 },
+    ...options,
+  };
+  const car = new Group();
+  const add = (
+    shape: BoxGeometry | CylinderGeometry | SphereGeometry,
+    at: [number, number, number],
+    color = 0xcc2222,
+  ) => {
+    const mesh = new Mesh(shape, new MeshStandardMaterial({ color }));
+    mesh.position.set(...at);
+    car.add(mesh);
+    return mesh;
+  };
+  add(new BoxGeometry(0.6, 0.35, base * 1.4), [0, 0.3, 0.1]);
+  add(new BoxGeometry(track, 0.04, 0.4), [0, 0.08, base / 2 + 0.55]);
+  add(new BoxGeometry(0.03, 0.3, 0.5), [track / 2, 0.2, base / 2 + 0.55]);
+  add(new BoxGeometry(0.9, 0.05, 0.5), [0, 1.05, -base / 2 - 0.1]);
+  add(new SphereGeometry(0.15, 16, 12), [0, 0.75, -0.2], 0xeecc22);
+  for (const [z, radius] of [
+    [base / 2, front],
+    [-base / 2, rear],
+  ] as const) {
+    for (const side of [1, -1]) {
+      const tyre = new CylinderGeometry(radius, radius, width, sides);
+      add(tyre, [(side * track) / 2, radius, z], 0x111111).rotation.z =
+        Math.PI / 2;
+      const rim = new CylinderGeometry(radius * 0.6, radius * 0.6, width, 16);
+      add(rim, [(side * track) / 2, radius, z], 0xaaaaaa).rotation.z =
+        Math.PI / 2;
+    }
+  }
+  return car;
+}
+
+/** Finds the wheels in a model the way the page does. */
+function find(model: Object3D) {
+  const patches = gather(model);
+  const found = findWheels(sprinkle(patches, 30_000));
+  return found && { ...found, patches: turnShapes(patches, found.turn) };
+}
+
+function hasWheels({ front, rear }: Wheels, scale: number, wanted = {}) {
+  const car = { ...FORMULA, ...wanted };
+  const close = 0.02 * car.base * scale;
+  near(front.x - rear.x, car.base * scale, close, "wheelbase");
+  near(front.radius, car.front * scale, close, "front radius");
+  near(rear.radius, car.rear * scale, close, "rear radius");
+  for (const { left, right, width } of [front, rear]) {
+    near(left - right, car.track * scale, close, "track");
+    near(width, car.width * scale, 2 * close, "tyre width");
+  }
+}
+
+test("the wheels are found whichever way a file is drawn", () => {
+  const ways: Record<string, [number, Matrix4]> = {
+    "as glTF asks": [1, new Matrix4()],
+    "in millimetres, with z up": [
+      1000,
+      new Matrix4()
+        .makeScale(1000, 1000, 1000)
+        .multiply(new Matrix4().makeRotationX(Math.PI / 2)),
+    ],
+    "facing backwards": [1, new Matrix4().makeRotationY(Math.PI)],
+    "facing sideways, a long way off": [
+      1,
+      new Matrix4()
+        .makeTranslation(70, -30, 20)
+        .multiply(new Matrix4().makeRotationY(Math.PI / 2)),
+    ],
+    "upside down": [1, new Matrix4().makeRotationZ(Math.PI)],
+    "standing on its nose, in inches": [
+      1 / 0.0254,
+      new Matrix4()
+        .makeScale(1 / 0.0254, 1 / 0.0254, 1 / 0.0254)
+        .multiply(new Matrix4().makeRotationX(Math.PI / 2)),
+    ],
+  };
+  for (const [way, [scale, matrix]] of Object.entries(ways)) {
+    const model = crude();
+    model.applyMatrix4(matrix);
+    const found = find(model);
+    assert.ok(found, way);
+    hasWheels(found.wheels, scale);
+    // The front wing is ahead of the wheels, and the rear wing is on top.
+    const [low, high] = [new Vector3(), new Vector3()];
+    const box = new Box3().setFromArray(
+      found.patches.flatMap(({ positions }) => [...positions]),
+    );
+    low.copy(box.min);
+    high.copy(box.max);
+    const { front, rear } = found.wheels;
+    assert.ok(high.x - front.x > (rear.x - low.x) * 1.3, `${way}: nose first`);
+    assert.ok(high.z - front.z > 0.6 * scale, `${way}: right way up`);
+  }
+});
+
+test("the wheels are found on other shapes of car", () => {
+  const cars: Record<string, Partial<Rough>> = {
+    "tyres with 10 flat sides": { sides: 10 },
+    "very round tyres": { sides: 200 },
+    "bigger rear tyres": { front: 0.23, rear: 0.28 },
+    "a kart": { base: 1.05, track: 1.1, front: 0.13, rear: 0.14, width: 0.17 },
+    "a long car": { base: 2.8, track: 1.6, front: 0.33, rear: 0.34 },
+  };
+  for (const [name, options] of Object.entries(cars)) {
+    const found = find(crude(options));
+    assert.ok(found, name);
+    hasWheels(found.wheels, 1, options);
+  }
+  // Something hangs lower than the tyres.
+  const low = crude();
+  const skirt = new Mesh(new BoxGeometry(0.5, 0.05, 0.8));
+  skirt.position.y = -0.01;
+  low.add(skirt);
+  const found = find(low);
+  assert.ok(found);
+  hasWheels(found.wheels, 1);
+});
+
+test("nothing is taken for a car that isn't one", () => {
+  const box = new Group().add(new Mesh(new BoxGeometry(1, 1, 3)));
+  assert.equal(find(box), undefined);
+  const ball = new Group().add(new Mesh(new SphereGeometry(1, 40, 30)));
+  assert.equal(find(ball), undefined);
+});
+
+test("a click near a wheel finds the whole of it, and elsewhere nothing", () => {
+  const dots = sprinkle(gather(crude()), 30_000);
+  const wheel = wheelsAt(dots, { x: 0.86, z: 0.19 });
+  assert.ok(wheel);
+  near(wheel.x, 0.8, 0.01);
+  near(wheel.radius, 0.23, 0.01);
+  near(wheel.left - wheel.right, 1.2, 0.03);
+  assert.equal(wheelsAt(dots, { x: 0, z: 0.4 }), undefined);
+});
+
+test("the finished car has its wheels where the physics has them", () => {
+  const model = crude({ rear: 0.25 });
+  model.applyMatrix4(new Matrix4().makeScale(1000, 1000, 1000));
+  const found = find(model);
+  assert.ok(found);
+  const wheelbase = guessWheelbase(found.wheels, 1.55);
+  near(wheelbase, 1.6, 0.01);
+  const answers = { name: "Mine", wheelbase: 1.6, mass: 270 };
+  const mine = specFor(found.wheels, answers, spec);
+  assert.equal(checkSpec(JSON.stringify(mine)), undefined);
+  near(mine.chassis.track_front, 1.2, 0.02);
+  near(mine.tyres.radius, 0.24, 0.005);
+  assert.equal(mine.chassis.mass, 270);
+
+  const car = buildCar(found.patches, found.wheels, 1.6);
+  assert.ok(isFitted(car));
+  const total = countTriangles(gather(model));
+  assert.equal(countTriangles(gather(car)), total, "no triangle is lost");
+  for (const name of ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]) {
+    const wheel = car.getObjectByName(name) as Object3D;
+    // A tyre with 20 sides, a rim with 16, and both ends of each.
+    assert.equal(countTriangles(gather(wheel)), 4 * 20 + 4 * 16, name);
+  }
+  const { wheels } = fitModel(car, mine);
+  near(wheels[0]?.steer.position.y ?? 0, mine.chassis.track_front / 2, 1e-6);
+  const size = new Box3()
+    .setFromObject(car.getObjectByName("Body") as Object3D)
+    .getSize(new Vector3());
+  near(size.y, 1.015, 0.02, "height");
+});
+
+test("a heavy model is thinned out without losing its shape", async () => {
+  const model = crude({ sides: 4000 });
+  const ball = new Mesh(new SphereGeometry(0.3, 300, 200));
+  ball.position.y = 0.6;
+  model.add(ball);
+  const whole = gather(model);
+  assert.ok(countTriangles(whole) > 150_000);
+  const thin = await thinOut(whole, 20_000);
+  assert.ok(countTriangles(thin) <= 21_000, `${countTriangles(thin)}`);
+  const found = findWheels(sprinkle(thin, 30_000));
+  assert.ok(found);
+  hasWheels(found.wheels, 1);
+  for (const { normals } of thin) {
+    for (let i = 0; i < normals.length; i += 3) {
+      const [x = 0, y = 0, z = 0] = normals.subarray(i, i + 3);
+      near(Math.hypot(x, y, z), 1, 0.01, "every corner faces somewhere");
+    }
+  }
+});
+
+/** A GLB with only its description in it. */
+function glb(header: object | string, version = 2): ArrayBuffer {
+  const text = new TextEncoder().encode(
+    typeof header === "string" ? header : JSON.stringify(header),
+  );
+  const file = new ArrayBuffer(20 + text.length);
+  const view = new DataView(file);
+  [0x46546c67, version, file.byteLength, text.length, 0x4e4f534a].forEach(
+    (value, i) => {
+      view.setUint32(4 * i, value, true);
+    },
+  );
+  new Uint8Array(file, 20).set(text);
+  return file;
+}
+
+test("a file that can't be used says why before it is opened", () => {
+  const shapes = (count: number) => ({
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ mesh: 0 }, { mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ count }],
+  });
+  assert.ok(checkFile("car.glb", glb(shapes(300))));
+  const refused: [RegExp, string, ArrayBuffer][] = [
+    [/other files/, "car.gltf", new TextEncoder().encode("{ }").buffer],
+    [/isn't a GLB/, "car.step", new ArrayBuffer(500)],
+    [/isn't a GLB/, "car.glb", new ArrayBuffer(0)],
+    [/old version/, "car.glb", glb(shapes(300), 1)],
+    [/damaged/, "car.glb", glb("{ not json")],
+    [/no shapes/, "car.glb", glb({})],
+    [/18.0 million/, "car.glb", glb(shapes(27_000_000))],
+    [
+      /compress/,
+      "car.glb",
+      glb({
+        ...shapes(300),
+        extensionsRequired: ["KHR_draco_mesh_compression"],
+      }),
+    ],
+    [
+      /other files/,
+      "car.glb",
+      glb({ ...shapes(300), images: [{ uri: "https://example.com/a.png" }] }),
+    ],
+    [
+      /damaged/,
+      "car.glb",
+      glb({ ...shapes(300), nodes: [{ mesh: 0, children: [0] }, { mesh: 0 }] }),
+    ],
+  ];
+  for (const [why, name, file] of refused) {
+    assert.throws(
+      () => checkFile(name, file),
+      (error) => error instanceof CarFileError && why.test(error.message),
+      `${name}: ${why}`,
+    );
+  }
+});
+
+test("the game's own car counts as fitted, and a rough one doesn't", async () => {
+  const file = readFileSync(
+    new URL("../../assets/cars/outlap-one.glb", import.meta.url),
+  );
+  const bytes = new Uint8Array(file).buffer;
+  checkFile("outlap-one.glb", bytes);
+  assert.ok(isFitted(await openFile(bytes)));
+  assert.ok(!isFitted(crude()));
+});

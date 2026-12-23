@@ -27,10 +27,10 @@ export interface CarParts {
 }
 
 /** What the wheels have to be called in a model, in the order of the physics. */
-const WHEELS = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"] as const;
+export const WHEELS = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"] as const;
 
 /** glTF has z forward, x left and y up. */
-const FROM_GLTF = new Matrix4().set(
+export const FROM_GLTF = new Matrix4().set(
   ...[0, 0, 1, 0],
   ...[1, 0, 0, 0],
   ...[0, 1, 0, 0],
