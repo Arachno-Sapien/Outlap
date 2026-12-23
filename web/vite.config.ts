@@ -5,6 +5,6 @@ export default defineConfig({
   publicDir: "../assets",
   // The default cars live at the top of the repo, outside web/.
   server: { fs: { allow: [".."] } },
-  // Three.js alone is over the usual 500 kB warning. All of it is under 200 kB zipped.
-  build: { chunkSizeWarningLimit: 700 },
+  // Three.js alone is over the usual 500 kB warning. All of it is under 220 kB zipped.
+  build: { chunkSizeWarningLimit: 850 },
 });

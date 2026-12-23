@@ -9,11 +9,11 @@
 
 Outlap is a browser racing game for Formula Student cars and go-karts. The aim is that you upload the 3D model of your own car, set its specs, and send someone a link so they can drive it. The specs change how the car handles.
 
-**What works today:** an original Formula Student car on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. A settings page lets you change every value in the car's spec and save your own setups in the browser.
+**What works today:** an original Formula Student car on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. A settings page lets you change every value in the car's spec and save your own setups in the browser.
 
 **What is only planned:** uploading your own model, share links and a separate kart model. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
-![A red car with a tall rear wing turning right between blue and yellow cones on the autocross. A panel shows 43 km/h, 1.30 g of cornering, and the load and slip at each wheel, with the left-hand tyres carrying most of the load. A timer reads 4.04 seconds.](docs/driving.png)
+![A red car with a tall rear wing sliding left into the first corner of a sunny circuit, beside a low barrier with palm trees behind it. A timer reads 10.77 seconds, a map shows where the car is, and a dial says 47 km/h.](docs/driving.png)
 
 ## Run it
 
@@ -42,12 +42,23 @@ Open http://localhost:5173. The first start takes longer because it compiles the
 | Steer | Left and Right, or A and D | Left stick |
 | Gear up, gear down | E, Q | Right bumper, left bumper |
 | Reset the car | R | Y (the top button) |
+| Hide the menus | H | |
 
 The default car is electric and has one gear. Switch to combustion in the settings to use the gearbox.
 
 Holding a steering key turns the front wheels to the angle where they grip best. Letting go points them the way the car is moving, which helps to catch a slide. Sticks work the same way.
 
-For a steering wheel, press "Set up a steering wheel" and move each control once. A wheel gets no steering help and has no force feedback. So far this has only been tried with a simulated wheel, not a real one.
+For a steering wheel, press "Steering wheel" under Controls and move each control once. A wheel gets no steering help and has no force feedback. So far this has only been tried with a simulated wheel, not a real one.
+
+## The screen
+
+Menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to light for slow computers, and the game does that by itself if it runs below 40 frames a second.
+
+## Kari Motor Speedway
+
+The circuit near Coimbatore as it has been since its 2020 rebuild. [kari.json](tracks/kari.json) holds its shape, measured from satellite imagery (Esri World Imagery) by following both painted edge lines all the way round. It comes to 2220 m, and the FIA's list of circuits says 2.2 km. The kerbs, runoffs, pit lane, grid, barriers and buildings were read off the same picture.
+
+It isn't exact in every way. The ground is flat, while the real one rises and falls, and the heights of walls and buildings are guesses. This project has no connection with the circuit or its owners.
 
 ## Bring your own track
 
@@ -98,6 +109,8 @@ Slip along the wheel and across it are combined first, and the force points stra
 
 **Drivetrain.** An electric motor follows a torque curve up to the battery's power limit. An engine has a torque curve and a gearbox. Both drive the rear wheels through a differential that can move a set share of the torque from the faster wheel to the slower one.
 
+**Barriers and grass.** A step moves the car as if it were alone. After it, a car that has gone into a barrier is pushed back out with the knock of a rigid body hit at one point. On grass the tyres keep 55% of their grip.
+
 **Same inputs, same result.** The physics always moves in steps of 1/240 s, whatever the frame rate. It reads no clock and uses no random numbers. Trig and powers come from the `libm` crate, because the standard library versions can differ between platforms. [A test](web/test/same-bits.test.ts) drives for 30 s in native Rust and in WASM, and checks once a second that the whole state matches bit for bit. CI runs it on x86 and ARM. This is what will let a server re-run a lap to check its time later on.
 
 Camber, tyre temperature, tyre wear and engine braking are left out for now. The tyre numbers are generic ones for a small slick, not measured data.
@@ -118,6 +131,7 @@ The frame rate has been measured on one laptop with Intel UHD graphics: 144 fps 
 - `crates/physics`: the car, in plain Rust. Start with [car.rs](crates/physics/src/car.rs) and [tyre.rs](crates/physics/src/tyre.rs).
 - `crates/wasm`: a thin layer that lets the browser call the physics.
 - `web`: drawing, input, tracks, timing and the settings page, in TypeScript and Three.js.
+- `tracks`: circuits measured from real ones.
 - `cars`: the specs of the two default cars, one electric and one combustion.
 - `assets`: the logo and the 3D model of the car.
 

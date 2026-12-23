@@ -1,5 +1,6 @@
-// The debug panel: what the car and each tyre are doing.
+// What the car is doing: the dash for driving, and telemetry for the details.
 import type { CarState, WheelState } from "./car-state.ts";
+import type { Controls } from "./controls.ts";
 import { make } from "./make.ts";
 
 const G = 9.81;
@@ -7,11 +8,53 @@ const DEGREES = 180 / Math.PI;
 /** Quick enough to follow, slow enough to read. */
 const UPDATES_PER_SECOND = 10;
 
+/** Speed, gear and pedals, big enough to read while driving. */
+export class Dash {
+  readonly #speed = make("strong");
+  readonly #gear = make("strong");
+  readonly #bars = {
+    throttle: make("span", { className: "throttle" }),
+    brake: make("span", { className: "brake" }),
+    steer: make("span", { className: "steer" }),
+  };
+
+  constructor(root: HTMLElement) {
+    root.append(
+      make(
+        "div",
+        { className: "dash" },
+        make("p", {}, this.#gear, make("span", { textContent: "gear" })),
+        make("p", {}, this.#speed, make("span", { textContent: "km/h" })),
+        // The same as the pedals underfoot, so there is nothing to read out.
+        make(
+          "div",
+          { className: "pedals", ariaHidden: "true" },
+          this.#bars.brake,
+          this.#bars.throttle,
+          this.#bars.steer,
+        ),
+      ),
+    );
+  }
+
+  /** Call every frame. */
+  show(car: CarState, { throttle, brake, steer }: Controls) {
+    const speed = (car.speed * 3.6).toFixed(0);
+    if (this.#speed.textContent !== speed) this.#speed.textContent = speed;
+    const gear = String(car.gear);
+    if (this.#gear.textContent !== gear) this.#gear.textContent = gear;
+    for (const [name, value] of Object.entries({ throttle, brake, steer })) {
+      this.#bars[name as "throttle"].style.setProperty(
+        "--at",
+        value.toFixed(2),
+      );
+    }
+  }
+}
+
 export class Panel {
   readonly #peakSlip: number;
-  readonly #speed = make("strong");
   readonly #values = {
-    Gear: make("dd"),
     Cornering: make("dd"),
     Acceleration: make("dd"),
     "Frame rate": make("dd"),
@@ -26,7 +69,6 @@ export class Panel {
       makeWheel,
     );
     root.append(
-      make("p", { className: "speed" }, this.#speed, " km/h"),
       make(
         "dl",
         {},
@@ -49,8 +91,6 @@ export class Panel {
     this.#frames += 1;
     if (this.#waited < 1 / UPDATES_PER_SECOND) return;
 
-    this.#speed.textContent = (car.speed * 3.6).toFixed(0);
-    this.#values.Gear.textContent = String(car.gear);
     this.#values.Cornering.textContent = inG(
       car.acceleration.left,
       "left",

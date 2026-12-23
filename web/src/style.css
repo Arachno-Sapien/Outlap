@@ -59,99 +59,12 @@ header p {
   outline-offset: 2px;
 }
 
-/* Everything that lies over the view, in one place. */
-#panel {
+#loading {
   position: fixed;
-  top: 0;
-  left: 0;
-  box-sizing: border-box;
-  width: 17rem;
-  max-height: 100dvh;
-  padding: 1rem;
-  overflow-y: auto;
-  background: rgb(23 25 28 / 0.9);
-  border-bottom-right-radius: 6px;
-}
-
-#panel h1 img {
-  display: block;
-}
-
-#loading,
-.buttons {
-  margin-top: 1rem;
-}
-
-.buttons {
-  display: flex;
-  gap: 0.5rem;
-}
-
-details {
-  margin-top: 1rem;
-}
-
-summary {
-  font-weight: 600;
-  cursor: pointer;
-}
-
-#panel dl,
-#run dl {
+  inset: 0;
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.125rem 1rem;
-  margin-top: 0.25rem;
-  font-size: 0.875rem;
-}
-
-dt {
-  color: var(--dust);
-}
-
-dd {
-  font-variant-numeric: tabular-nums;
-}
-
-.speed {
-  color: var(--dust);
-}
-
-.speed strong {
-  font-size: 2.5rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  color: var(--chalk);
-}
-
-#run {
-  position: fixed;
-  top: 0;
-  right: 0;
-  box-sizing: border-box;
-  width: 17rem;
-  margin: 0;
-  padding: 1rem;
-  background: rgb(23 25 28 / 0.9);
-  border-bottom-left-radius: 6px;
-}
-
-.time {
-  color: var(--dust);
-}
-
-.time strong {
-  font-size: 2.5rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  color: var(--chalk);
-}
-
-/* Room for two lines, so the rows below stay put. */
-#run [role="status"] {
-  min-height: 2.8em;
+  place-items: center;
+  background: var(--tarmac);
 }
 
 /* Laid out like the car seen from above. */
@@ -273,7 +186,7 @@ button:hover:enabled {
 
 #tracks {
   min-width: 0;
-  margin: 1rem 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
@@ -300,6 +213,17 @@ button:hover:enabled {
 
 .joined > :last-child {
   border-radius: 0 3px 3px 0;
+}
+
+#tracks h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--dust);
+}
+
+#tracks h3:first-child {
+  margin-top: 0;
 }
 
 #tracks button[aria-pressed="true"] {
@@ -713,18 +637,253 @@ section {
   width: 100%;
 }
 
-[hidden] {
+/* A slim bar with a button for each menu. */
+#top {
+  position: fixed;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.75rem;
+  pointer-events: none;
+}
+
+#top h1 {
+  padding: 0.25rem 0.625rem;
+  background: rgb(23 25 28 / 0.78);
+  border-radius: 6px;
+}
+
+#top h1 img {
+  display: block;
+}
+
+#bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: rgb(23 25 28 / 0.78);
+  border-radius: 6px;
+  pointer-events: auto;
+}
+
+/* With everything hidden, only the way back is left. */
+#bar.alone {
+  background: none;
+}
+
+#bar.alone > :not(:last-child) {
   display: none;
 }
 
-/* No room for both panels side by side. */
-@media (max-width: 36rem) {
-  #run {
-    top: auto;
-    bottom: 0;
-    width: 100%;
-    border-radius: 0;
-  }
+/* The room that panels can be dragged about in. */
+#panels {
+  position: fixed;
+  inset: 3.5rem 0.75rem 0.75rem;
+  pointer-events: none;
+}
+
+.panel {
+  position: absolute;
+  top: calc(var(--y) * 100%);
+  left: calc(var(--x) * 100%);
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 0.5rem 0.875rem 0.75rem;
+  overflow: auto;
+  background: rgb(23 25 28 / 0.78);
+  border-radius: 6px;
+  pointer-events: auto;
+  /* Lines up the same share of the panel, so it never leaves the screen. */
+  transform: translate(calc(var(--x) * -100%), calc(var(--y) * -100%));
+  transition: opacity 0.25s;
+}
+
+#panels .panel > header {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  padding: 0;
+  margin-bottom: 0.375rem;
+}
+
+#panels .panel h2 {
+  flex: 1;
+  margin-right: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--dust);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Menus step aside while driving. Pinned panels only lose their title. */
+.quiet .panel {
+  padding: 0.5rem 0.875rem;
+}
+
+.quiet #panels .panel > header {
+  display: none;
+}
+
+.quiet .panel:not(.pinned),
+.quiet #top {
+  visibility: hidden;
+  opacity: 0;
+}
+
+#bar button {
+  min-height: 1.75rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  background: none;
+  border-color: transparent;
+}
+
+#bar button[aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.16);
+}
+
+#panels .panel > header button {
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  color: var(--dust);
+  background: none;
+  border-color: transparent;
+}
+
+#panels .panel > header button[aria-pressed="true"] {
+  color: var(--chalk);
+  background: rgb(255 255 255 / 0.16);
+}
+
+.graphics {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.75rem 0;
+}
+
+#panel-tracks,
+#panel-telemetry,
+#panel-controls {
+  width: 17rem;
+}
+
+#panel-timer {
+  width: 18rem;
+}
+
+.panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.125rem 1rem;
+  font-size: 0.875rem;
+}
+
+dt {
+  color: var(--dust);
+}
+
+dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.time {
+  text-align: center;
+  color: var(--dust);
+}
+
+.time strong {
+  font-size: 2.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--chalk);
+}
+
+/* Room for two lines, so the rows below stay put. */
+#panel-timer [role="status"] {
+  min-height: 2.8em;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.minimap {
+  display: block;
+  width: 220px;
+  height: 150px;
+}
+
+.dash {
+  display: flex;
+  gap: 1.25rem;
+  align-items: end;
+}
+
+.dash p {
+  display: grid;
+  justify-items: center;
+  min-width: 2.25rem;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  color: var(--dust);
+}
+
+.dash p + p {
+  min-width: 5rem;
+}
+
+.dash strong {
+  font-size: 2.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--chalk);
+}
+
+.pedals {
+  display: grid;
+  grid-template-columns: 0.75rem 0.75rem;
+  gap: 0.25rem 0.375rem;
+  justify-content: center;
+  width: 5rem;
+}
+
+.dash .pedals span {
+  height: 2.5rem;
+  background:
+    linear-gradient(var(--fill), var(--fill)) no-repeat bottom / 100%
+    calc(var(--at, 0) * 100%) rgb(255 255 255 / 0.12);
+  border-radius: 2px;
+}
+
+.dash .pedals .throttle {
+  --fill: #5fd08a;
+}
+
+.dash .pedals .brake {
+  --fill: var(--brake);
+}
+
+/* A mark that moves left and right with the wheels. */
+.dash .pedals .steer {
+  grid-column: 1 / -1;
+  width: 5rem;
+  height: 0.375rem;
+  margin-left: -1.5625rem;
+  background:
+    linear-gradient(var(--chalk), var(--chalk)) no-repeat
+    calc((1 - var(--at, 0)) * 50%) 0 / 0.5rem 100% rgb(255 255 255 / 0.12);
 }
 
 @media (max-width: 30rem) {
@@ -739,4 +898,22 @@ section {
   .bar {
     position: static;
   }
+
+  #top h1 {
+    display: none;
+  }
+
+  /* The bar takes two lines here. */
+  #panels {
+    inset: 5.25rem 0.5rem 0.5rem;
+  }
+
+  .minimap {
+    width: 154px;
+    height: 105px;
+  }
+}
+
+[hidden] {
+  display: none;
 }

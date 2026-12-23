@@ -3,7 +3,11 @@ import ev from "../../cars/reference-ev.json" with { type: "json" };
 import { BestTimes } from "./best-times.ts";
 import { loadModel } from "./car.ts";
 import { Game } from "./game.ts";
-import { Panel } from "./panel.ts";
+import { mountGraphics, Pace } from "./graphics.ts";
+import { make } from "./make.ts";
+import { Minimap } from "./minimap.ts";
+import { Dash, Panel } from "./panel.ts";
+import { Panels } from "./panels.ts";
 import { RunPanel } from "./run-panel.ts";
 import type { Store } from "./saved-list.ts";
 import { TrackScene } from "./scene.ts";
@@ -11,7 +15,7 @@ import { mountSettings } from "./settings.ts";
 import { Setups } from "./setups.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 import { mountTracks } from "./track-picker.ts";
-import { TRACKS } from "./tracks.ts";
+import { KARI, TRACKS } from "./tracks.ts";
 import init, { checkSpec, peakSlip } from "./wasm/outlap_wasm.js";
 import { loadWheel, saveWheel } from "./wheel.ts";
 import { mountWheelSetup } from "./wheel-setup.ts";
@@ -57,22 +61,89 @@ try {
   const wheelDialog = find<HTMLDialogElement>("wheel");
   const designer = find<HTMLDialogElement>("designer");
 
+  const panels = new Panels(find("panels"), find("bar"), store);
+  const holder = (tag: "div" | "fieldset" = "div") => make(tag);
+  const [timer, dash, telemetry] = [holder(), holder(), holder()];
+  const tracks = Object.assign(holder("fieldset"), { id: "tracks" });
+  tracks.ariaLabel = "Track";
+  const map = new Minimap();
+  const help = holder();
+  help.append(find<HTMLTemplateElement>("controls").content.cloneNode(true));
+
   let driven = setups.current;
+  const pace = new Pace(() => graphics.use("light"));
   const game = new Game(
     driven,
-    TRACKS[0],
+    KARI,
     scene,
-    new Panel(find("telemetry"), peakSlip()),
-    new RunPanel(find("run"), new BestTimes(store)),
+    {
+      telemetry: new Panel(telemetry, peakSlip()),
+      dash: new Dash(dash),
+      run: new RunPanel(timer, new BestTimes(store)),
+      map,
+      onFrame: (speed, seconds) => {
+        panels.update(speed, seconds);
+        pace.see(seconds);
+      },
+    },
     () => dialog.open || wheelDialog.open || designer.open,
   );
 
-  mountTracks(find("tracks"), {
+  mountTracks(tracks, {
     store,
     events: TRACKS,
+    first: KARI,
     dialog: designer,
     onPick: (track) => game.setTrack(track),
     onLeave: () => game.letGo(),
+  });
+
+  const action = (textContent: string, onClick: () => void) => {
+    const button = make("button", { type: "button", textContent });
+    button.addEventListener("click", onClick);
+    return button;
+  };
+  const graphics = mountGraphics(store, (choice) => {
+    scene.setGraphics(choice);
+    pace.forget();
+  });
+  help.append(
+    graphics.element,
+    make(
+      "div",
+      { className: "choices" },
+      action("Steering wheel", () => {
+        game.letGo();
+        wheelSetup.open();
+      }),
+      action("Reset menus", () => panels.reset()),
+    ),
+  );
+
+  const isWide = innerWidth >= 700;
+  const at = (x: number, y: number, shown = true, pinned = false) => ({
+    shown,
+    pinned,
+    x,
+    y,
+  });
+  panels.add("tracks", "Tracks", tracks, at(0, 0, isWide));
+  panels.add("timer", "Timer", timer, at(0.5, 0, true, true));
+  // On a phone it would cover the speed.
+  panels.add(
+    "map",
+    "Map",
+    map.element,
+    at(isWide ? 0 : 1, isWide ? 1 : 0.4, true, true),
+  );
+  panels.add("dash", "Speed", dash, at(0.5, 1, true, true));
+  panels.add("telemetry", "Telemetry", telemetry, at(1, 0, false));
+  panels.add("controls", "Controls", help, at(1, 1, isWide));
+  addEventListener("keydown", (event) => {
+    const isTyping = event.target instanceof HTMLInputElement;
+    const isBusy = dialog.open || wheelDialog.open || designer.open;
+    if (event.code !== "KeyH" || event.repeat || isTyping || isBusy) return;
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) panels.toggleAll();
   });
 
   const wheel = loadWheel(store);
@@ -81,11 +152,6 @@ try {
     game.setWheel(setup);
     return saveWheel(store, setup);
   });
-  find("open-wheel").addEventListener("click", () => {
-    game.letGo();
-    wheelSetup.open();
-  });
-
   find("open-settings").addEventListener("click", () => {
     game.letGo();
     dialog.showModal();
@@ -102,15 +168,9 @@ try {
       game.setCar(driven);
     }
   });
-  find("reset-car").addEventListener("click", () => game.reset());
-
-  // On a small window the panel would cover the car.
-  if (innerWidth < 700) {
-    for (const part of document.querySelectorAll("details")) part.open = false;
-  }
   loading.remove();
-  find("driving").hidden = false;
-  find("run").hidden = false;
+  find("top").hidden = false;
+  find("panels").hidden = false;
 } catch (error) {
   loading.textContent =
     "Outlap could not start. It needs WebGL and WebAssembly, so try a newer browser, or turn on hardware acceleration in this one.";

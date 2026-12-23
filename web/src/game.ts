@@ -1,9 +1,10 @@
 // Runs the physics in fixed steps and draws in between them.
 import { type CarState, readState } from "./car-state.ts";
-import { Hands } from "./controls.ts";
+import { type Controls, Hands } from "./controls.ts";
 import { FixedSteps, STEPS_PER_SECOND } from "./fixed-steps.ts";
 import { Input } from "./input.ts";
-import type { Panel } from "./panel.ts";
+import type { Minimap } from "./minimap.ts";
+import type { Dash, Panel } from "./panel.ts";
 import { boxOf, Run } from "./run.ts";
 import type { RunPanel } from "./run-panel.ts";
 import type { Pose, TrackScene } from "./scene.ts";
@@ -21,15 +22,25 @@ const LEAN_PER_G = 0.035;
 /** The car at one physics step. */
 interface Moment {
   state: CarState;
+  controls: Controls;
   steer: number;
   /** How far each wheel has turned, rad. */
   spin: number[];
 }
 
+/** Everything on the page that follows the car. */
+export interface Shown {
+  telemetry: Panel;
+  dash: Dash;
+  run: RunPanel;
+  map: Minimap;
+  /** Called every frame with the speed in m/s and the length of the frame. */
+  onFrame(speed: number, seconds: number): void;
+}
+
 export class Game {
   readonly #scene: TrackScene;
-  readonly #panel: Panel;
-  readonly #runPanel: RunPanel;
+  readonly #shown: Shown;
   readonly #input: Input;
   readonly #isPaused: () => boolean;
   readonly #steps = new FixedSteps();
@@ -46,13 +57,11 @@ export class Game {
     spec: CarSpec,
     track: Track,
     scene: TrackScene,
-    panel: Panel,
-    runPanel: RunPanel,
+    shown: Shown,
     isPaused: () => boolean,
   ) {
     this.#scene = scene;
-    this.#panel = panel;
-    this.#runPanel = runPanel;
+    this.#shown = shown;
     this.#isPaused = isPaused;
     this.#input = new Input(
       {
@@ -71,7 +80,8 @@ export class Game {
     const lot = fenced(track);
     this.#run = new Run(lot, boxOf(spec));
     this.#putUpWalls();
-    runPanel.start(this.#run, spec.name);
+    shown.run.start(this.#run, spec.name);
+    shown.map.setTrack(lot);
     scene.setTrack(lot);
     scene.setCar(spec);
     requestAnimationFrame((time) => {
@@ -91,6 +101,7 @@ export class Game {
   setTrack(track: Track) {
     const lot = fenced(track);
     this.#scene.setTrack(lot);
+    this.#shown.map.setTrack(lot);
     this.reset(lot);
   }
 
@@ -103,7 +114,7 @@ export class Game {
     this.#now = this.#before = this.#standing();
     this.#run = new Run(track, boxOf(this.#spec));
     this.#putUpWalls();
-    this.#runPanel.start(this.#run, this.#spec.name);
+    this.#shown.run.start(this.#run, this.#spec.name);
     this.#scene.standCones();
     this.#scene.snapCamera(0);
   }
@@ -121,9 +132,9 @@ export class Game {
   #startNextLap() {
     const lap = this.#run;
     // Takes in the time before moving on.
-    this.#runPanel.show();
+    this.#shown.run.show();
     this.#run = lap.nextLap();
-    this.#runPanel.start(this.#run, this.#spec.name, lap);
+    this.#shown.run.start(this.#run, this.#spec.name, lap);
   }
 
   /** Tells the physics where the barriers are. */
@@ -147,6 +158,7 @@ export class Game {
   #standing(): Moment {
     return {
       state: this.#readState(),
+      controls: { throttle: 0, brake: 0, steer: 0 },
       steer: 0,
       spin: [0, 0, 0, 0],
     };
@@ -171,6 +183,7 @@ export class Game {
         this.#before = this.#now;
         this.#now = {
           state: next,
+          controls: { throttle, brake, steer },
           steer: steer * this.#spec.steering.max_angle,
           spin: spin.map(
             (angle, i) =>
@@ -179,8 +192,12 @@ export class Game {
         };
       }
       this.#scene.draw(this.#pose(), seconds);
-      this.#panel.show(this.#now.state, seconds);
-      this.#runPanel.show();
+      const { state, controls } = this.#now;
+      this.#shown.telemetry.show(state, seconds);
+      this.#shown.dash.show(state, controls);
+      this.#shown.run.show();
+      this.#shown.map.show(state);
+      this.#shown.onFrame(state.speed, seconds);
     }
     requestAnimationFrame((time) => this.#frame(time));
   }

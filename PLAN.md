@@ -24,6 +24,7 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | A steering wheel gets no steering help | The driver's hands do that job. Every wheel numbers its controls differently, so the player moves each one once. There is no force feedback because browsers have no standard way to drive the motor. |
 | Real circuits are measured, not drawn by eye | `tracks/kari.json` follows both painted edges of Kari Motor Speedway on satellite imagery, every 2 m. It comes to 2220 m against the FIA's 2.2 km. OpenStreetMap still has the layout from before the 2020 rebuild. |
 | Barriers and grass sit beside `step()`, not inside it | The contract stays as agreed. `step()` moves the car as if it were alone, then `Car::collide` takes it back out of a wall. Grass is the same car with less grip, by how many wheels are on it, so it doesn't pull to one side. |
+| Menus are panels that float, and step aside while driving | Everything at once left no room for the view. Each can be pinned, moved or closed, and H hides them all. |
 | Cones and timing stay outside the physics | A cone is too light to slow the car. Runs are worked out from the car's path, so a server that re-runs the physics can re-time the lap too. |
 | Runs are timed by the nose, to a fraction of a step | That is what a light gate sees. Rounding to whole steps could be 4 ms out, and times are shown to 1 ms. |
 | Players bring their own tracks, drawn in the game or from a cone file | Drawing needs no other software. Driverless teams already have cone files. |
@@ -112,6 +113,8 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [x] Sky, drifting clouds, sun, shadows and reflections, with a lighter setting for weak laptops
 - [x] Own tracks: draw one from corner to corner, or load a cone file. Kept in the browser. Tried on 24 real simulator maps: 21 can be driven, and the others are refused with a reason (a skidpad, a 20 m circle and one with 0.8 m lanes)
 - [x] Steering wheel and pedals: a setup screen learns each control, and the wheel sets the front wheels' angle directly. No force feedback. Only tried with a simulated wheel so far
+- [x] Screen layout: a bar with floating panels to pin, move and hide, a map and a dash
+- [ ] Sound: motor or engine, tyres, wind and knocks, made in the browser with no sound files
 - [ ] Put it online
 
 Done when five people have driven it and want another go.
@@ -139,7 +142,7 @@ Done when no single build wins every event.
 
 ### Later
 
-STEP import, Endurance with energy use, swappable bodywork, leaderboard with laps re-run on a server, live multiplayer.
+A desktop version, first as the same game in a window (Tauri), then with its own renderer for DLSS and ray tracing on the same Rust physics, and force feedback for wheels. STEP import, Endurance with energy use, swappable bodywork, leaderboard with laps re-run on a server, live multiplayer.
 
 ## Open questions
 

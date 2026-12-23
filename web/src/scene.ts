@@ -108,12 +108,14 @@ export class TrackScene {
     // Fades the land into the sky, so it seems to have no edge.
     this.#scene.fog = new Fog(HORIZON, 90, 900);
     // The sky lights everything from above, and the ground a little from below.
-    this.#scene.add(new HemisphereLight(0xdbe7f4, 0x8a8071, 2.1));
+    this.#scene.add(new HemisphereLight(0xdbe7f4, 0xaaa59c, 2.3));
     this.#sun.castShadow = true;
     // Shadows are only drawn round the car, where they can be seen well.
     this.#sun.shadow.mapSize.set(2048, 2048);
     this.#sun.shadow.bias = -0.0004;
     this.#sun.shadow.normalBias = 0.02;
+    // Some light always finds its way round into the shade.
+    this.#sun.shadow.intensity = 0.8;
     const { camera } = this.#sun.shadow;
     [camera.left, camera.right] = [-SHADOWS, SHADOWS];
     [camera.bottom, camera.top] = [-SHADOWS, SHADOWS];

@@ -14,8 +14,10 @@ import type { Track } from "./track.ts";
 
 interface Options {
   store: Store;
-  /** The three events. The first is the one the game starts on. */
+  /** The tracks that come with the game. */
   events: Track[];
+  /** The one the game starts on. */
+  first: Track;
   /** The screen for drawing a track. */
   dialog: HTMLDialogElement;
   /** Called when the player goes to another track. */
@@ -26,10 +28,10 @@ interface Options {
 
 export function mountTracks(
   root: HTMLElement,
-  { store, events, dialog, onPick, onLeave }: Options,
+  { store, events, first, dialog, onPick, onLeave }: Options,
 ) {
   const tracks = new OwnTracks(store);
-  let driven = events[0]?.id;
+  let driven = first.id;
   /** Set while the track being driven is one of the player's own. */
   let drivenName: string | undefined;
 
@@ -41,8 +43,13 @@ export function mountTracks(
   // Buttons rather than a menu, because a menu would take the arrow keys.
   const eventButtons = events.map((track) => ({
     id: track.id,
+    isCircuit: track.circuit !== undefined,
     button: button(track.name, () => pick(track)),
   }));
+  const inRow = (isCircuit: boolean) =>
+    eventButtons
+      .filter((event) => event.isCircuit === isCircuit)
+      .map(({ button }) => button);
   const own = make("ul", { className: "own" });
   const message = make("p", { className: "message" });
   const text = make("span", { role: "status" });
@@ -52,11 +59,11 @@ export function mountTracks(
   file.hidden = true;
 
   root.append(
-    make(
-      "div",
-      { className: "events joined" },
-      ...eventButtons.map(({ button }) => button),
-    ),
+    make("h3", { textContent: "Circuits" }),
+    make("div", { className: "choices" }, ...inRow(true)),
+    make("h3", { textContent: "Formula Student events" }),
+    make("div", { className: "events joined" }, ...inRow(false)),
+    make("h3", { textContent: "Your tracks" }),
     own,
     make(
       "div",

@@ -12,40 +12,33 @@
     <canvas
       id="view"
       role="img"
-      aria-label="Your car on a track marked out with cones, seen from behind"
+      aria-label="Your car on the track, seen from behind"
     ></canvas>
 
-    <main id="panel">
-      <h1><img src="/brand/outlap-road-dark.svg" alt="Outlap" height="44" /></h1>
-      <p id="loading">Loading the car…</p>
-      <div id="driving" hidden>
-        <fieldset id="tracks" aria-label="Track"></fieldset>
-        <div class="buttons">
-          <button id="open-settings" type="button">Car settings</button>
-          <button id="reset-car" type="button">Reset car</button>
-        </div>
-        <details open>
-          <summary>Telemetry</summary>
-          <div id="telemetry"></div>
-        </details>
-        <details open>
-          <summary>Controls</summary>
-          <dl>
-            <dt>Drive</dt>
-            <dd>Arrow keys or WASD</dd>
-            <dt>Reset</dt>
-            <dd>R</dd>
-            <dt>Gears</dt>
-            <dd>E up, Q down</dd>
-            <dt>Gamepad</dt>
-            <dd>Left stick, triggers, Y to reset</dd>
-          </dl>
-          <button id="open-wheel" type="button">Set up a steering wheel</button>
-        </details>
-      </div>
-    </main>
+    <p id="loading">Loading the car…</p>
 
-    <section id="run" aria-label="Your run" hidden></section>
+    <header id="top" hidden>
+      <h1><img src="/brand/outlap-clean-dark.svg" alt="Outlap" height="26" /></h1>
+      <nav id="bar" aria-label="Menus">
+        <button id="open-settings" type="button">Car</button>
+      </nav>
+    </header>
+    <main id="panels" hidden></main>
+
+    <template id="controls">
+      <dl>
+        <dt>Drive</dt>
+        <dd>Arrow keys or WASD</dd>
+        <dt>Reset</dt>
+        <dd>R</dd>
+        <dt>Gears</dt>
+        <dd>E up, Q down</dd>
+        <dt>Gamepad</dt>
+        <dd>Left stick, triggers, Y to reset</dd>
+        <dt>Menus</dt>
+        <dd>H hides them all</dd>
+      </dl>
+    </template>
 
     <dialog id="settings" aria-labelledby="settings-title">
       <header>
