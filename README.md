@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-[![CI](https://github.com/Syed-Junaid-K/Outlap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Syed-Junaid-K/Outlap/actions/workflows/ci.yml)
+[![CI](https://github.com/Arachno-Sapien/Outlap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Arachno-Sapien/Outlap/actions/workflows/ci.yml)
 
 Outlap is a browser racing game for Formula Student cars and go-karts. The aim is that you upload the 3D model of your own car, set its specs, and send someone a link so they can drive it. The specs change how the car handles.
 
