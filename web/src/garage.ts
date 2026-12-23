@@ -22,6 +22,8 @@ interface Options {
   onLook(look: Look): void;
   /** Opens the sheet with every value. */
   onSettings(): void;
+  /** Whether the car is the player's own, which keeps its own colours. */
+  isOwn(): boolean;
 }
 
 const kilowatts = (watts: number) => `${(watts / 1000).toFixed(0)} kW`;
@@ -104,8 +106,9 @@ export function mountGarage(root: HTMLElement, options: Options) {
     return button;
   };
 
-  root.append(
-    facts,
+  const colours = make(
+    "section",
+    {},
     make("h3", { textContent: "Colours" }),
     make(
       "div",
@@ -117,6 +120,10 @@ export function mountGarage(root: HTMLElement, options: Options) {
         onLook(look);
       }),
     ),
+  );
+  root.append(
+    facts,
+    colours,
     make("h3", { textContent: "What drives it" }),
     note,
     make(
@@ -152,6 +159,7 @@ export function mountGarage(root: HTMLElement, options: Options) {
     const car = current();
     const engine = engineIn(car);
     const isMotor = car.powertrain.type === "ev";
+    colours.hidden = options.isOwn();
     motor.radio.checked = isMotor;
     for (const other of engines) other.radio.checked = other.engine === engine;
     say(

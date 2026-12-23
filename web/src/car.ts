@@ -5,6 +5,7 @@ import {
   BoxGeometry,
   CylinderGeometry,
   Group,
+  LoadingManager,
   Matrix4,
   Mesh,
   MeshLambertMaterial,
@@ -40,6 +41,16 @@ export const FROM_GLTF = new Matrix4().set(
 export async function loadModel(url: string): Promise<Object3D> {
   const { scene } = await new GLTFLoader().loadAsync(url);
   return scene;
+}
+
+/** Opens a GLB file that is already here, and nothing it points to elsewhere. */
+export async function readModel(file: ArrayBuffer): Promise<Object3D> {
+  const manager = new LoadingManager();
+  manager.setURLModifier((url) => {
+    if (/^(data|blob):/i.test(url)) return url;
+    throw new Error("A car can't fetch anything from outside its own file.");
+  });
+  return (await new GLTFLoader(manager).parseAsync(file, "")).scene;
 }
 
 /** Where the axles are, and how far apart the wheels are. */

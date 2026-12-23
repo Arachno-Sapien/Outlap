@@ -18,13 +18,18 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  MeshStandardMaterial,
   NeutralToneMapping,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
+  Raycaster,
   RepeatWrapping,
   Scene,
   SRGBColorSpace,
+  type Texture,
+  Vector2,
+  type Vector3,
   WebGLRenderer,
 } from "three";
 import { boxCar, type CarParts, fitModel } from "./car.ts";
@@ -65,6 +70,16 @@ export interface Pose {
   spin: number[];
 }
 
+/** A car that isn't finished yet. */
+export interface Stage {
+  /** Everything to draw. */
+  object: Object3D;
+  /** The part of it that can be clicked. */
+  model: Object3D;
+  /** Called every frame. */
+  move(seconds: number): void;
+}
+
 /** A cone on its way across the ground. */
 interface Tumble {
   x: number;
@@ -88,7 +103,11 @@ export class TrackScene {
   #surroundings = new Group();
   #graphics: Graphics = "full";
   readonly #ground: Mesh;
-  readonly #model: Object3D | undefined;
+  readonly #reflection: Texture;
+  #model: Object3D | undefined;
+  #stage: Stage | undefined;
+  /** Where the car is drawn, to make room for a menu. */
+  #aside = { x: 0, y: 0 };
   #parts: CarParts = { car: new Group(), body: new Group(), wheels: [] };
   #track: Track | undefined;
   #markings = new Object3D();
@@ -125,10 +144,65 @@ export class TrackScene {
 
     this.#ground = makeGround();
     this.#scene.add(this.#ground);
-    this.#model = model;
-    if (model) this.#polish(model);
+    // Before the sky joins the scene, because this borrows it.
+    this.#reflection = this.#sky.reflection(this.#renderer);
+    this.setModel(model);
     this.#scene.add(this.#sky.dome);
     this.setGraphics("full");
+  }
+
+  /** Changes which car is drawn, from the next `setCar` on. */
+  setModel(model: Object3D | undefined) {
+    this.#model = model;
+    if (model) this.#polish(model);
+  }
+
+  /** Shows an unfinished car in place of the real one, or stops doing so. */
+  showStage(stage: Stage | undefined) {
+    if (this.#stage) {
+      this.#scene.remove(this.#stage.object);
+      dispose(this.#stage.object);
+    }
+    this.#stage = stage;
+    this.#parts.car.visible = !stage;
+    if (!stage) return;
+    this.#polish(stage.object);
+    this.#scene.add(stage.object);
+  }
+
+  /**
+   * The place on the unfinished car under this point of the page, in the car's
+   * own units.
+   */
+  pickOnStage(clientX: number, clientY: number): Vector3 | undefined {
+    if (!this.#stage) return undefined;
+    const { left, top, width, height } =
+      this.#renderer.domElement.getBoundingClientRect();
+    const ray = new Raycaster();
+    this.#stepAside();
+    ray.setFromCamera(
+      new Vector2(
+        ((clientX - left) / width) * 2 - 1,
+        1 - ((clientY - top) / height) * 2,
+      ),
+      this.#camera,
+    );
+    this.#camera.clearViewOffset();
+    const { model } = this.#stage;
+    const [hit] = ray.intersectObject(model);
+    return hit && model.worldToLocal(hit.point);
+  }
+
+  #stepAside() {
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    this.#camera.setViewOffset(
+      clientWidth,
+      clientHeight,
+      -this.#aside.x * clientWidth,
+      -this.#aside.y * clientHeight,
+      clientWidth,
+      clientHeight,
+    );
   }
 
   /** "light" leaves out what costs a weak graphics chip the most. */
@@ -145,11 +219,11 @@ export class TrackScene {
 
   /** Gives shiny paint and metal something to reflect. */
   #polish(model: Object3D) {
-    const texture = this.#sky.reflection(this.#renderer);
     model.traverse((part) => {
-      // Not for the whole scene, or the ground would pay for it on every pixel.
       if (!(part instanceof Mesh)) return;
-      part.material.envMap = texture;
+      if (!(part.material instanceof MeshStandardMaterial)) return;
+      // Not for the whole scene, or the ground would pay for it on every pixel.
+      part.material.envMap = this.#reflection;
       part.material.envMapIntensity = 0.75;
       part.castShadow = part.receiveShadow = true;
     });
@@ -263,9 +337,9 @@ export class TrackScene {
     wheels.forEach(({ steer }, index) => {
       steer.rotation.z = index < 2 ? 0.25 : 0;
     });
+    this.#stage?.move(seconds);
     this.#surround(0, 0);
     this.#resize();
-    const { clientWidth, clientHeight } = this.#renderer.domElement;
     // Further back when the picture is narrow, or the car wouldn't fit.
     const distance = 5.2 * Math.max(1, 1.25 / this.#camera.aspect);
     this.#camera.position.set(
@@ -274,14 +348,8 @@ export class TrackScene {
       1.55,
     );
     this.#camera.lookAt(0, 0, 0.45);
-    this.#camera.setViewOffset(
-      clientWidth,
-      clientHeight,
-      -aside.x * clientWidth,
-      -aside.y * clientHeight,
-      clientWidth,
-      clientHeight,
-    );
+    this.#aside = aside;
+    this.#stepAside();
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.clearViewOffset();
   }

@@ -269,7 +269,7 @@ button:hover:enabled {
 }
 
 /* Back and next stay in reach however long the page is. */
-.page > footer {
+.page footer {
   position: sticky;
   bottom: 0;
   display: flex;
@@ -280,12 +280,12 @@ button:hover:enabled {
   border-top: 1px solid var(--seam);
 }
 
-.page > footer > * {
+.page footer > * {
   min-width: 6rem;
   min-height: 2.75rem;
 }
 
-.page > footer .main {
+.page footer .main {
   flex: 1;
 }
 
@@ -417,6 +417,47 @@ fieldset.cards {
   grid-template-columns: 1fr;
   gap: 0.25rem;
   margin: 0;
+}
+
+.body > div {
+  margin: 0.25rem 0 0;
+}
+
+/* Bringing a car takes over the whole page until it is done. */
+.page.fitting > :not(#fitting) {
+  display: none;
+}
+
+#fitting form {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 1.5rem);
+}
+
+.found {
+  padding-left: 0.625rem;
+  border-left: 3px solid var(--brake);
+}
+
+.wrong:not(:empty) {
+  padding-left: 0.625rem;
+  border-left: 3px solid var(--brake);
+}
+
+.found.ready {
+  border-left-color: var(--marking);
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: 1fr 9rem;
+  gap: 0 1rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.ask .hint {
+  grid-column: 1 / -1;
 }
 
 /* The car is next to the page, and can be turned by dragging it. */

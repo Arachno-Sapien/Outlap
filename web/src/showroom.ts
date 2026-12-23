@@ -8,8 +8,10 @@ const REST = 4;
 
 export function mountShowroom(scene: TrackScene, view: HTMLElement) {
   /** From the front and a little to the left, which is its best side. */
-  let turn = 0.62;
+  const FRONT = 0.62;
+  let turn = FRONT;
   let rest = 0;
+  let isHeld = false;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   view.addEventListener("pointerdown", (event) => {
@@ -32,10 +34,15 @@ export function mountShowroom(scene: TrackScene, view: HTMLElement) {
   });
 
   return {
+    /** Shows the front and stays still, or goes back to turning. */
+    hold(shouldHold: boolean) {
+      isHeld = shouldHold;
+      if (isHeld) turn = FRONT;
+    },
     /** Call every frame while a page is open. */
     draw(seconds: number) {
       rest = Math.max(rest - seconds, 0);
-      if (rest === 0 && !still.matches) turn += TURN_SPEED * seconds;
+      if (rest === 0 && !isHeld && !still.matches) turn += TURN_SPEED * seconds;
       // The middle of what the page leaves free, as a share of the screen.
       const page = document.querySelector<HTMLElement>(".page:not([hidden])");
       const { width = 0, top = 0 } = page?.getBoundingClientRect() ?? {};

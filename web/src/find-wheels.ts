@@ -220,6 +220,9 @@ function vote(dots: Dots): { wheels: Wheels; score: number } | undefined {
   return best;
 }
 
+/** The wheels of a model that is already the right way round. */
+export const wheelsIn = (dots: Dots): Wheels | undefined => vote(dots)?.wheels;
+
 /** Turns that put each side of the model at the bottom, facing along x or y. */
 const TURNS = [
   [0, 0],
@@ -296,8 +299,8 @@ function isBackwards(dots: Dots): boolean {
 }
 
 /**
- * The wheel the player clicked on: the biggest round thing with its middle near
- * there. Undefined if there is nothing round.
+ * The wheel the player clicked on, and its twin on the other side. The biggest
+ * round thing that the click is inside of wins. Undefined if there is none.
  */
 export function wheelsAt(
   dots: Dots,
@@ -305,38 +308,68 @@ export function wheelsAt(
 ): Axle | undefined {
   const extent = extentOf(dots);
   const length = extent.high[0] - extent.low[0];
-  let best: Axle | undefined;
-  for (let size = LARGEST * 1.2; size >= SMALLEST * 0.8; size -= 0.004) {
-    const circle = { ...click, radius: size * length };
-    // Closes in on the real middle, as far as a third of a wheel away.
-    for (let round = 0; round < 6; round++) {
-      let [x, z, count] = [0, 0, 0];
-      const within = (round < 3 ? 0.3 : 0.08) * circle.radius;
-      eachOnTread(dots, circle, within, (dx, dz, dot) => {
-        const [nx, nz] = [3, 5].map((k) => dots.values[dot + k]) as [
-          number,
-          number,
-        ];
-        const out =
-          (Math.sign(nx * dx + nz * dz) * circle.radius) / Math.hypot(nx, nz);
-        x += (dots.values[dot] as number) - nx * out;
-        z += (dots.values[dot + 2] as number) - nz * out;
-        count += 1;
-      });
-      if (count === 0) break;
-      [circle.x, circle.z] = [x / count, z / count];
-    }
+  for (let size = LARGEST * 1.2; size >= SMALLEST * 0.8; size -= CELL.radius) {
+    const circle = middleNear(dots, click, size * length);
+    if (!circle) continue;
     const away = Math.hypot(circle.x - click.x, circle.z - click.z);
-    if (away > circle.radius / 2) continue;
+    if (away > circle.radius) continue;
     const rim = new Rim();
     eachOnTread(dots, circle, 0.03 * circle.radius, (dx, dz) =>
       rim.add(dx, dz),
     );
     if (rim.share < 0.6) continue;
     const sides = acrossOf(dots, circle, extent);
-    if (!sides) continue;
-    best = { ...circle, ...sides };
-    break;
+    if (sides) return { ...circle, ...sides };
   }
-  return best;
+  return undefined;
+}
+
+/** Where most treads of this size near a place have their middle. */
+function middleNear(
+  { values, count }: Dots,
+  { x, z }: { x: number; z: number },
+  radius: number,
+): Circle | undefined {
+  // Cells of a tenth of a wheel, over the wheels that the place can be part of.
+  const across = 21;
+  const cell = (2 * radius) / (across - 1);
+  const votes = new Uint32Array(across * across);
+  const cast: number[] = [];
+  for (let dot = 0; dot < count * FIELDS; dot += FIELDS) {
+    const [dx, dz] = [
+      (values[dot] as number) - x,
+      (values[dot + 2] as number) - z,
+    ];
+    if (Math.abs(dx) > 2 * radius || Math.abs(dz) > 2 * radius) continue;
+    const [nx, nz] = [values[dot + 3] as number, values[dot + 5] as number];
+    const flat = Math.hypot(nx, nz);
+    if (flat < 0.94) continue;
+    for (let side = -1; side <= 1; side += 2) {
+      const [mx, mz] = [
+        dx - (side * nx * radius) / flat,
+        dz - (side * nz * radius) / flat,
+      ];
+      const [i, j] = [
+        Math.round((mx + radius) / cell),
+        Math.round((mz + radius) / cell),
+      ];
+      if (i < 0 || j < 0 || i >= across || j >= across) continue;
+      votes[i * across + j] = (votes[i * across + j] as number) + 1;
+      cast.push(mx, mz);
+    }
+  }
+  const best = votes.indexOf(Math.max(...votes));
+  const [bestX, bestZ] = [
+    Math.floor(best / across) * cell - radius,
+    (best % across) * cell - radius,
+  ];
+  let [sumX, sumZ, near] = [0, 0, 0];
+  for (let i = 0; i < cast.length; i += 2) {
+    const [mx, mz] = [cast[i] as number, cast[i + 1] as number];
+    if (Math.hypot(mx - bestX, mz - bestZ) > cell) continue;
+    [sumX, sumZ, near] = [sumX + mx, sumZ + mz, near + 1];
+  }
+  return near > 0
+    ? { x: x + sumX / near, z: z + sumZ / near, radius }
+    : undefined;
 }

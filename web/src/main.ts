@@ -1,7 +1,9 @@
 import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
 import { BestTimes } from "./best-times.ts";
+import { mountBodies } from "./bodies.ts";
 import { loadModel } from "./car.ts";
+import { CarStore } from "./car-store.ts";
 import { engineIn } from "./engines.ts";
 import { Game } from "./game.ts";
 import { mountGarage } from "./garage.ts";
@@ -47,7 +49,8 @@ try {
 
   const defaults = { ev: ev as CarSpec, cv: cv as CarSpec };
   const check = (spec: unknown): SpecError | undefined => {
-    const error = checkSpec(JSON.stringify(spec));
+    // Nothing at all has no JSON, and isn't a car either.
+    const error = checkSpec(JSON.stringify(spec) ?? "null");
     return error === undefined ? undefined : JSON.parse(error);
   };
   // Reading `localStorage` itself can throw when the browser blocks it.
@@ -55,11 +58,8 @@ try {
     getItem: (key) => localStorage.getItem(key),
     setItem: (key, value) => localStorage.setItem(key, value),
   };
-  const setups = new Setups(
-    store,
-    defaults.ev,
-    (spec) => check(spec) === undefined,
-  );
+  const isValid = (spec: unknown) => check(spec) === undefined;
+  const setups = new Setups(store, defaults.ev, isValid);
 
   const dialog = find<HTMLDialogElement>("settings");
   const settings = mountSettings(dialog, { setups, defaults, check });
@@ -67,11 +67,49 @@ try {
   const wheelDialog = find<HTMLDialogElement>("wheel");
   const designer = find<HTMLDialogElement>("designer");
 
-  const isBusy = () => dialog.open || wheelDialog.open || designer.open;
+  const isBusy = () =>
+    dialog.open || wheelDialog.open || designer.open || bodies.isFitting;
 
   const look = loadLook(store);
   scene.setLook(look);
   const showroom = mountShowroom(scene, find("view"));
+  const bodies = await mountBodies({
+    root: find("bodies"),
+    cars: await CarStore.open(isValid),
+    store,
+    scene,
+    model,
+    defaults,
+    isValid,
+    current: () => setups.current,
+    onCar: (spec) => {
+      setups.setCurrent(spec);
+      drive(spec, true);
+      garage.refresh();
+    },
+    fit: async (file) => {
+      const page = find("page-car");
+      const { bringCar } = await import("./fitting.ts");
+      try {
+        return await bringCar(file, {
+          root: find("fitting"),
+          view: find("view"),
+          scene,
+          usual: { ev, cv }[setups.current.powertrain.type] as CarSpec,
+          check,
+          onReady: () => {
+            page.classList.add("fitting");
+            page.scrollTop = 0;
+            showroom.hold(true);
+          },
+        });
+      } finally {
+        page.classList.remove("fitting");
+        showroom.hold(false);
+      }
+    },
+  });
+  if (bodies.lost) setups.setCurrent(bodies.lost);
   const pages = mountPages(find, {
     canLeave: () => !isBusy(),
     onOpen: (page) => {
@@ -106,10 +144,11 @@ try {
   help.append(find<HTMLTemplateElement>("controls").content.cloneNode(true));
 
   let driven = setups.current;
-  const drive = (spec: CarSpec) => {
+  const drive = (spec: CarSpec, hasNewBody = false) => {
     // The name counts too, because best times are kept with it.
-    if (JSON.stringify(spec) === JSON.stringify(driven)) return;
+    if (!hasNewBody && JSON.stringify(spec) === JSON.stringify(driven)) return;
     driven = spec;
+    bodies.keep(spec);
     game.setCar(spec);
     sound.setCylinders(engineIn(spec)?.cylinders ?? 4);
   };
@@ -161,6 +200,7 @@ try {
       settings.discard();
       dialog.showModal();
     },
+    isOwn: () => bodies.isOwn,
   });
   find("leave-race").addEventListener("click", () => pages.go("track"));
 

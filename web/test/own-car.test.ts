@@ -14,7 +14,8 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { fitModel } from "../src/car.ts";
+import { fitModel, readModel } from "../src/car.ts";
+import { detailsIn, sizedLike } from "../src/car-store.ts";
 import { findWheels, type Wheels, wheelsAt } from "../src/find-wheels.ts";
 import {
   buildCar,
@@ -24,6 +25,7 @@ import {
   isFitted,
   openFile,
   specFor,
+  writeFile,
 } from "../src/own-car.ts";
 import {
   countTriangles,
@@ -182,14 +184,25 @@ test("nothing is taken for a car that isn't one", () => {
   assert.equal(find(ball), undefined);
 });
 
-test("a click near a wheel finds the whole of it, and elsewhere nothing", () => {
+test("a click anywhere on a wheel finds it, and elsewhere nothing", () => {
+  // Its front wheel has its middle at 0.8, 0.23.
   const dots = sprinkle(gather(crude()), 30_000);
-  const wheel = wheelsAt(dots, { x: 0.86, z: 0.19 });
-  assert.ok(wheel);
-  near(wheel.x, 0.8, 0.01);
-  near(wheel.radius, 0.23, 0.01);
-  near(wheel.left - wheel.right, 1.2, 0.03);
+  for (const [x, z] of [
+    [0.8, 0.23],
+    [0.86, 0.19],
+    [0.62, 0.23],
+    [0.8, 0.42],
+    [0.93, 0.36],
+  ] as const) {
+    const wheel = wheelsAt(dots, { x, z });
+    assert.ok(wheel, `at ${x}, ${z}`);
+    near(wheel.x, 0.8, 0.01);
+    near(wheel.z, 0.23, 0.01);
+    near(wheel.radius, 0.23, 0.01);
+    near(wheel.left - wheel.right, 1.2, 0.03);
+  }
   assert.equal(wheelsAt(dots, { x: 0, z: 0.4 }), undefined);
+  assert.equal(wheelsAt(dots, { x: 1.4, z: 0.1 }), undefined);
 });
 
 test("the finished car has its wheels where the physics has them", () => {
@@ -207,7 +220,7 @@ test("the finished car has its wheels where the physics has them", () => {
   assert.equal(mine.chassis.mass, 270);
 
   const car = buildCar(found.patches, found.wheels, 1.6);
-  assert.ok(isFitted(car));
+  assert.ok(isFitted(car, mine));
   const total = countTriangles(gather(model));
   assert.equal(countTriangles(gather(car)), total, "no triangle is lost");
   for (const name of ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]) {
@@ -243,19 +256,32 @@ test("a heavy model is thinned out without losing its shape", async () => {
   }
 });
 
-/** A GLB with only its description in it. */
-function glb(header: object | string, version = 2): ArrayBuffer {
-  const text = new TextEncoder().encode(
-    typeof header === "string" ? header : JSON.stringify(header),
-  );
-  const file = new ArrayBuffer(20 + text.length);
+/** A GLB with only its description in it, or with more than one. */
+function glb(
+  header: object | string,
+  version = 2,
+  ...more: object[]
+): ArrayBuffer {
+  const texts = [header, ...more].map((part) => {
+    const text = typeof part === "string" ? part : JSON.stringify(part);
+    return new TextEncoder().encode(
+      text.padEnd(4 * Math.ceil(text.length / 4)),
+    );
+  });
+  const size = texts.reduce((sum, { length }) => sum + 8 + length, 12);
+  const file = new ArrayBuffer(size);
   const view = new DataView(file);
-  [0x46546c67, version, file.byteLength, text.length, 0x4e4f534a].forEach(
-    (value, i) => {
-      view.setUint32(4 * i, value, true);
-    },
-  );
-  new Uint8Array(file, 20).set(text);
+  const write = (at: number, ...values: number[]) =>
+    values.forEach((value, i) => {
+      view.setUint32(at + 4 * i, value, true);
+    });
+  write(0, 0x46546c67, version, size);
+  let at = 12;
+  for (const text of texts) {
+    write(at, text.length, 0x4e4f534a);
+    new Uint8Array(file, at + 8).set(text);
+    at += 8 + text.length;
+  }
   return file;
 }
 
@@ -293,6 +319,49 @@ test("a file that can't be used says why before it is opened", () => {
       "car.glb",
       glb({ ...shapes(300), nodes: [{ mesh: 0, children: [0] }, { mesh: 0 }] }),
     ],
+    // The loader would go by the second one, which nobody has checked.
+    [
+      /damaged/,
+      "car.glb",
+      glb(shapes(300), 2, {
+        ...shapes(300),
+        buffers: [{ uri: "https://example.com/a.bin" }],
+      }),
+    ],
+    [/damaged/, "car.glb", glb(shapes(300)).slice(0, -8)],
+    [
+      /million/,
+      "car.glb",
+      glb({ ...shapes(300), accessors: [{ count: 300 }, { count: 4e9 }] }),
+    ],
+    // A few triangles, copied a million times.
+    [
+      /100.0 million/,
+      "car.glb",
+      glb({
+        ...shapes(300),
+        accessors: [{ count: 300 }, { count: 1e6 }],
+        scenes: [{ nodes: [0] }],
+        nodes: [
+          {
+            mesh: 0,
+            extensions: {
+              EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 1 } },
+            },
+          },
+        ],
+      }),
+    ],
+    // Many corners behind few triangles.
+    [
+      /million/,
+      "car.glb",
+      glb({
+        ...shapes(300),
+        accessors: [{ count: 1.7e7 }, { count: 300 }],
+        meshes: [{ primitives: [{ indices: 1, attributes: { POSITION: 0 } }] }],
+      }),
+    ],
   ];
   for (const [why, name, file] of refused) {
     assert.throws(
@@ -303,12 +372,84 @@ test("a file that can't be used says why before it is opened", () => {
   }
 });
 
+test("nothing in a car file is fetched from anywhere else", async () => {
+  const asked: string[] = [];
+  const { fetch } = globalThis;
+  globalThis.fetch = async (url) => {
+    asked.push(url instanceof Request ? url.url : String(url));
+    return new Response(new ArrayBuffer(36));
+  };
+  try {
+    const header = {
+      asset: { version: "2.0" },
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [
+        { count: 3, bufferView: 0, componentType: 5126, type: "VEC3" },
+      ],
+      bufferViews: [{ buffer: 0, byteLength: 36 }],
+      buffers: [{ byteLength: 36, uri: "https://example.com/a.bin" }],
+    };
+    // Past the check as well, in case it ever misses something.
+    await assert.rejects(readModel(glb(header)));
+    assert.deepEqual(asked, []);
+  } finally {
+    globalThis.fetch = fetch;
+  }
+});
+
 test("the game's own car counts as fitted, and a rough one doesn't", async () => {
   const file = readFileSync(
     new URL("../../assets/cars/outlap-one.glb", import.meta.url),
   );
   const bytes = new Uint8Array(file).buffer;
   checkFile("outlap-one.glb", bytes);
-  assert.ok(isFitted(await openFile(bytes)));
-  assert.ok(!isFitted(crude()));
+  assert.ok(isFitted(await openFile(bytes), spec));
+  assert.ok(!isFitted(crude(), spec));
+  const hollow = new Group();
+  for (const name of ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]) {
+    hollow.add(Object.assign(new Group(), { name }));
+  }
+  assert.ok(!isFitted(hollow, spec), "nothing but names");
+});
+
+// GLTFExporter puts its file together with this, and Node doesn't have it.
+class FileReader {
+  result: ArrayBuffer | undefined;
+  onloadend: (() => void) | undefined;
+  async readAsArrayBuffer(blob: Blob) {
+    this.result = await blob.arrayBuffer();
+    this.onloadend?.();
+  }
+}
+
+test("a saved car file brings back the car and how it was set up", async () => {
+  Object.assign(globalThis, { FileReader });
+  const isValid = (value: unknown) =>
+    checkSpec(JSON.stringify(value) ?? "") === undefined;
+  const found = find(crude());
+  assert.ok(found);
+  const answers = { name: "Mine", wheelbase: 1.6, mass: 270 };
+  const made = specFor(found.wheels, answers, spec);
+  const tuned = { ...made, chassis: { ...made.chassis, mass: 255 } };
+  const car = { name: "Mine", made, spec: tuned };
+  const file = await writeFile(buildCar(found.patches, found.wheels, 1.6), car);
+
+  checkFile("mine.glb", file);
+  const model = await openFile(file);
+  assert.deepEqual(detailsIn(model, isValid), car);
+  assert.ok(isFitted(model, tuned));
+  // Its defaults have its own measurements, whatever drives it.
+  const usual = sizedLike(spec, { id: "", ...car });
+  assert.equal(usual.chassis.mass, 270);
+  assert.equal(usual.tyres.radius, made.tyres.radius);
+  assert.ok(isValid(usual));
+
+  // Nonsense in a file is not taken for a car.
+  model.traverse((part) => {
+    part.userData = {};
+  });
+  model.userData = { outlap: { name: "Bad", made, spec: { chassis: {} } } };
+  assert.equal(detailsIn(model, isValid), undefined);
 });
