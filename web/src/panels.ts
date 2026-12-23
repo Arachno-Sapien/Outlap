@@ -43,21 +43,34 @@ export class Layout {
     this.#defaults.set(id, state);
   }
 
+  /** Moves where a panel goes until it is moved. */
+  place(id: string, at: Pick<PanelState, "x" | "y">) {
+    this.#defaults.set(id, { ...this.#usual(id), ...at });
+  }
+
   get(id: string): PanelState {
-    const changed = Object.hasOwn(this.#changed, id)
-      ? this.#changed[id]
-      : undefined;
-    if (isPanelState(changed)) return changed;
+    const state = { ...this.#usual(id), ...this.#changesTo(id) };
+    return isPanelState(state) ? state : this.#usual(id);
+  }
+
+  change(id: string, to: Partial<PanelState>) {
+    const share = (at: number) => Math.min(Math.max(at, 0), 1);
+    const next = { ...to };
+    if (next.x !== undefined) next.x = share(next.x);
+    if (next.y !== undefined) next.y = share(next.y);
+    this.#changed[id] = { ...this.#changesTo(id), ...next };
+    this.#write();
+  }
+
+  #usual(id: string): PanelState {
     const state = this.#defaults.get(id);
     if (!state) throw new Error(`there is no panel called ${id}`);
     return state;
   }
 
-  change(id: string, to: Partial<PanelState>) {
-    const share = (at: number) => Math.min(Math.max(at, 0), 1);
-    const next = { ...this.get(id), ...to };
-    this.#changed[id] = { ...next, x: share(next.x), y: share(next.y) };
-    this.#write();
+  #changesTo(id: string): object {
+    const changed = Object.hasOwn(this.#changed, id) ? this.#changed[id] : {};
+    return typeof changed === "object" && changed !== null ? changed : {};
   }
 
   /** Puts everything back where it was to begin with. */
@@ -129,6 +142,8 @@ export class Panels {
   readonly #hide: HTMLButtonElement;
   #isHidden = false;
   #wasQuiet = false;
+  /** Called when the menus make way for the view, and when they come back. */
+  onQuiet: (isQuiet: boolean) => void = () => {};
 
   /** `bar` gets a button for each panel, and `root` is where they float. */
   constructor(root: HTMLElement, bar: HTMLElement, store: Store) {
@@ -142,10 +157,14 @@ export class Panels {
     });
     this.#hide.addEventListener("click", () => this.toggleAll());
     bar.append(this.#hide);
-    addEventListener("pointermove", () => {
-      this.#quiet.pointerMoved();
-      this.#showQuiet();
-    });
+    for (const type of ["pointermove", "pointerdown"] as const) {
+      addEventListener(type, ({ target }) => {
+        // Thumbs on the buttons are driving, not looking for a menu.
+        if (target instanceof Element && target.closest("#touch")) return;
+        this.#quiet.pointerMoved();
+        this.#showQuiet();
+      });
+    }
     // Tabbing to a button has to bring the menus back too.
     addEventListener("focusin", () => {
       this.#quiet.pointerMoved();
@@ -180,6 +199,17 @@ export class Panels {
     this.#root.append(element);
     this.#bar.insertBefore(button, this.#hide);
     this.#makeMovable(id, element, handle);
+    this.#show();
+  }
+
+  /** Puts another button in the bar. */
+  addButton(button: HTMLButtonElement) {
+    this.#bar.insertBefore(button, this.#hide);
+  }
+
+  /** Moves where a panel goes until the player moves it. */
+  place(id: string, x: number, y: number) {
+    this.#layout.place(id, { x, y });
     this.#show();
   }
 
@@ -226,6 +256,7 @@ export class Panels {
     if (isQuiet === this.#wasQuiet) return;
     this.#wasQuiet = isQuiet;
     document.body.classList.toggle("quiet", isQuiet);
+    this.onQuiet(isQuiet);
   }
 
   #makeMovable(id: string, element: HTMLElement, handle: HTMLElement) {

@@ -928,6 +928,113 @@ section {
   display: none;
 }
 
+/* Buttons for thumbs: pedals on the left, steering on the right. */
+#touch {
+  display: none;
+}
+
+.touch #touch {
+  --key: clamp(4rem, 17vmin, 6.5rem);
+
+  position: fixed;
+  z-index: 1;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: max(0.75rem, env(safe-area-inset-left));
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pads {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pads:last-child {
+  grid-template-columns: 1fr 1fr;
+}
+
+/* Above both steering buttons. */
+.pads:last-child > .tap {
+  grid-column: 1 / -1;
+}
+
+#touch button {
+  display: grid;
+  place-items: center;
+  width: var(--key);
+  height: var(--key);
+  padding: 0;
+  color: var(--chalk);
+  background: rgb(23 25 28 / 0.62);
+  border: 1px solid rgb(243 241 234 / 0.35);
+  border-radius: 10px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#touch .up,
+#touch .down {
+  width: calc(var(--key) * 1.25);
+}
+
+#touch .tap {
+  width: auto;
+  height: 2.75rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.gears {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.has-gears .gears {
+  display: grid;
+}
+
+#touch svg {
+  width: 45%;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#touch .down svg {
+  rotate: 180deg;
+}
+
+#touch .left svg {
+  rotate: -90deg;
+}
+
+#touch .right svg {
+  rotate: 90deg;
+}
+
+#touch .held,
+#touch .tap:active {
+  color: var(--tarmac);
+  background: var(--chalk);
+}
+
+#touch .up.held {
+  background: #5fd08a;
+}
+
+#touch .down.held {
+  background: var(--brake);
+}
+
 /* The room that panels can be dragged about in. */
 #panels {
   position: fixed;
@@ -1136,6 +1243,60 @@ dd {
     calc((1 - var(--at, 0)) * 50%) 0 / 0.5rem 100% rgb(255 255 255 / 0.12);
 }
 
+/* The buttons already show what the pedals and the steering do. */
+.touch .pedals {
+  display: none;
+}
+
+.touch .dash {
+  gap: 0.75rem;
+}
+
+/* Nor is there a keyboard to explain. */
+.touch #panel-controls dl {
+  display: none;
+}
+
+/* While driving, the room that the bar leaves is for them, and not the road. */
+.touch.quiet #panels {
+  top: 0.5rem;
+}
+
+.touch.quiet #panel-timer {
+  width: auto;
+  padding: 0.375rem 0.875rem;
+}
+
+.touch.quiet #panel-timer dl {
+  display: none;
+}
+
+.touch.quiet #panel-timer [role="status"] {
+  min-height: 0;
+}
+
+.touch.quiet .time strong {
+  font-size: 1.75rem;
+}
+
+/* A phone on its side. */
+@media (max-height: 30rem) {
+  .minimap {
+    width: 154px;
+    height: 105px;
+  }
+
+  #top h1,
+  #panels .panel > header button:last-child {
+    display: none;
+  }
+
+  /* Fits between the other two. */
+  .touch #panel-timer {
+    max-width: 17rem;
+  }
+}
+
 @media (max-width: 30rem) {
   header h2 {
     font-size: 1.5rem;
@@ -1156,6 +1317,11 @@ dd {
   /* The bar takes two lines here. */
   #panels {
     inset: 5.25rem 0.5rem 0.5rem;
+  }
+
+  /* The bar closes panels too, and here there is no room for both. */
+  #panels .panel > header button:last-child {
+    display: none;
   }
 
   .minimap {

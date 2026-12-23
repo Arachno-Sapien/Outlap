@@ -22,6 +22,8 @@ import { mountShowroom } from "./showroom.ts";
 import { mountSound } from "./sound.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 import { FIRST_CAR, usualFor } from "./stock-cars.ts";
+import { mountSwitch } from "./switch.ts";
+import { mountTouch } from "./touch.ts";
 import { mountTracks } from "./track-picker.ts";
 import { KARI, TRACKS } from "./tracks.ts";
 import init, { checkSpec, peakSlip } from "./wasm/outlap_wasm.js";
@@ -162,12 +164,15 @@ try {
     game.setCar(spec);
     tuneSound(spec);
   };
-  const tuneSound = (spec: CarSpec) =>
+  const tuneSound = (spec: CarSpec) => {
+    const gears = spec.powertrain.gear_ratios?.length ?? 1;
+    document.body.classList.toggle("has-gears", gears > 1);
     sound.tune({
       // An engine of the player's own is taken for a common one of its class.
       cylinders: engineIn(spec)?.cylinders ?? (spec.class === "kart" ? 2 : 4),
       motors: motorIn(spec)?.count,
     });
+  };
   const pace = new Pace(() => graphics.use("light"));
   const sound = mountSound(store);
   const game = new Game(
@@ -286,12 +291,73 @@ try {
   );
   panels.add("dash", "Speed", dash, at(0.5, 1, true, true));
   panels.add("telemetry", "Telemetry", telemetry, at(1, 0, false));
-  panels.add("controls", "Controls", help, at(1, 1, isWide));
+  const hasMouse = !matchMedia("(pointer: coarse)").matches;
+  panels.add("controls", "Controls", help, at(1, 1, isWide && hasMouse));
+
+  mountTouch(find("touch"), {
+    held: game.touched,
+    reset: () => game.reset(),
+    shift: (by) => game.shift(by),
+  });
+  let isTouch = false;
+  let isInside = false;
+  let isQuiet = false;
+  /** Keeps the panels off the thumbs, the road and the steering wheel. */
+  const arrange = () => {
+    if (isTouch) {
+      // Upright there is only room for them below the timer, which shrinks once
+      // the car is moving.
+      const isTall = innerHeight > innerWidth;
+      const down = isTall ? (isQuiet ? 0.13 : 0.45) : 0;
+      panels.place("dash", 0, down);
+      panels.place("map", 1, down);
+    } else {
+      panels.place("dash", isInside ? 1 : 0.5, isInside ? 0 : 1);
+      panels.place("map", isWide ? 0 : 1, isWide ? 1 : 0.4);
+    }
+  };
+  addEventListener("resize", arrange);
+  panels.onQuiet = (is) => {
+    isQuiet = is;
+    arrange();
+  };
+  const seat = mountSwitch({
+    store,
+    key: "outlap.driver-view",
+    text: "Driver's view",
+    title: "C",
+    usual: false,
+    onChange: (isOn) => {
+      isInside = isOn;
+      scene.view = isOn ? "driver" : "chase";
+      arrange();
+    },
+  });
+  panels.addButton(seat.element);
+  // Without a touch screen nobody could press two of them at once.
+  if (matchMedia("(any-pointer: coarse)").matches) {
+    const buttons = mountSwitch({
+      store,
+      key: "outlap.touch",
+      text: "Buttons",
+      title: "Buttons on the screen to drive with",
+      // A laptop that also has a touch screen starts without them.
+      usual: !hasMouse,
+      onChange: (isOn) => {
+        isTouch = isOn;
+        document.body.classList.toggle("touch", isOn);
+        game.letGo();
+        arrange();
+      },
+    });
+    panels.addButton(buttons.element);
+  }
   addEventListener("keydown", (event) => {
     const isTyping = event.target instanceof HTMLInputElement;
     if (event.repeat || isTyping || isBusy()) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === "KeyH" && pages.open === "race") panels.toggleAll();
+    if (event.code === "KeyC" && pages.open === "race") seat.toggle();
     if (event.code === "KeyM") sound.toggle();
   });
 

@@ -12,7 +12,7 @@
     <canvas
       id="view"
       role="img"
-      aria-label="Your car on the track, seen from behind"
+      aria-label="Your car on the track"
     ></canvas>
 
     <p id="loading">Loading the car…</p>
@@ -32,8 +32,8 @@
       <ol>
         <li>Choose a car and set it up.</li>
         <li>Pick a track, draw your own, or load one.</li>
-        <li>Drive with the arrow keys or WASD, a gamepad, or a steering wheel. Phones and tablets need a gamepad.</li>
-        <li>Press R to start again, M for sound and H to hide the menus.</li>
+        <li>Drive with the arrow keys or WASD, a gamepad, or a steering wheel. On a phone or tablet, use the buttons on the screen.</li>
+        <li>Press R to start again, C for the driver's view, M for sound and H to hide the menus.</li>
       </ol>
 
       <h2>Desktop version</h2>
@@ -68,6 +68,7 @@
         </nav>
       </header>
       <div id="panels"></div>
+      <div id="touch"></div>
     </main>
 
     <template id="controls">
@@ -80,6 +81,8 @@
         <dd>E up, Q down</dd>
         <dt>Gamepad</dt>
         <dd>Left stick, triggers, Y to reset</dd>
+        <dt>View</dt>
+        <dd>C for the driver's view</dd>
         <dt>Menus</dt>
         <dd>H hides them all</dd>
         <dt>Sound</dt>

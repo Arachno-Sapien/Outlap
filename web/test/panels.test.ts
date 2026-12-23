@@ -26,6 +26,19 @@ test("a panel stays where it was put, also after a reload", () => {
   assert.deepEqual(again.get("map"), MAP);
 });
 
+test("a panel that nobody moved goes along with the view, and others stay", () => {
+  const layout = new Layout(memory());
+  layout.add("map", MAP);
+  // Closing it and opening it again isn't moving it.
+  layout.change("map", { shown: false });
+  layout.change("map", { shown: true });
+  layout.place("map", { x: 1, y: 0.4 });
+  assert.deepEqual(layout.get("map"), { ...MAP, x: 1, y: 0.4 });
+  layout.change("map", { x: 0.2, y: 0.3 });
+  layout.place("map", MAP);
+  assert.deepEqual(layout.get("map"), { ...MAP, x: 0.2, y: 0.3 });
+});
+
 test("no panel can be dragged off the screen", () => {
   const layout = new Layout(memory());
   layout.add("map", MAP);

@@ -73,10 +73,7 @@ export class Game {
     this.#input = new Input(
       {
         reset: () => this.reset(),
-        shift: (by) => {
-          const gears = this.#spec.powertrain.gear_ratios?.length ?? 1;
-          this.#gear = Math.min(Math.max(this.#gear + by, 1), gears);
-        },
+        shift: (by) => this.shift(by),
       },
       isPaused,
     );
@@ -124,6 +121,17 @@ export class Game {
     this.#shown.run.start(this.#run, this.#spec.name);
     this.#scene.standCones();
     this.#scene.snapCamera(0);
+  }
+
+  /** Changes gear by one, up or down, if there is another. */
+  shift(by: 1 | -1) {
+    const gears = this.#spec.powertrain.gear_ratios?.length ?? 1;
+    this.#gear = Math.min(Math.max(this.#gear + by, 1), gears);
+  }
+
+  /** Keys held with a finger on the screen, for the page to fill in. */
+  get touched(): Set<string> {
+    return this.#input.touched;
   }
 
   /** Drives with this steering wheel whenever it is plugged in. */

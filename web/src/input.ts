@@ -60,6 +60,8 @@ export class Input {
   /** The wheel the player has set up. It comes before a gamepad. */
   wheel: WheelSetup | undefined;
   readonly #held = new Set<string>();
+  /** Keys held with a finger on the screen. */
+  readonly touched = new Set<string>();
   readonly #actions: Actions;
   #buttonsHeld = new Set<ButtonAction>();
 
@@ -92,6 +94,7 @@ export class Input {
 
   letGo() {
     this.#held.clear();
+    this.touched.clear();
   }
 
   /** What the player wants now. Call once a frame. */
@@ -110,9 +113,10 @@ export class Input {
             ),
           ),
     );
-    if (this.#held.size > 0) return demandFromKeys(this.#held);
+    const held = new Set([...this.#held, ...this.touched]);
+    if (held.size > 0) return demandFromKeys(held);
     if (wheel) return demandFromWheel(wheel, devices);
-    return pad ? demandFromPad(pad) : demandFromKeys(this.#held);
+    return pad ? demandFromPad(pad) : demandFromKeys(held);
   }
 
   /** Acts on buttons that have gone down since the last frame. */
