@@ -54,6 +54,8 @@ export interface Track {
   hints: string[];
   /** Barriers the car can't go through, as lines of points. */
   barriers?: Point[][];
+  /** More of them, made of tyres. */
+  tyres?: Point[][];
   /**
    * Set for a circuit, which is lapped again and again. Where it has no lane
    * and isn't paved there is grass. `origin` is where the car starts in the
@@ -247,6 +249,7 @@ export function moveTo(
     ...(track.barriers && {
       barriers: track.barriers.map((line) => line.map(place)),
     }),
+    ...(track.tyres && { tyres: track.tyres.map((line) => line.map(place)) }),
     ...(track.paved && { paved: track.paved.map((line) => line.map(place)) }),
     ...(track.middle && { middle: track.middle.map(place) }),
     lanes: track.lanes.map((lane) => ({ ...lane, line: lane.line.map(place) })),

@@ -290,7 +290,15 @@
     [146.06, 3.32, 6.7, 6.69], [144.09, 2.97, 6.7, 6.67]
   ],
   "spacing": 1.9998,
-  "grid": {"first": 2, "gap": 11.7, "slots": 32},
+  "grid": {"first": 2, "gap": 11.7, "slots": 32, "out": 3.3, "width": 2.6},
+  "pits": [1985, 352],
+  "land": {"x": -640, "y": -330, "width": 1540, "height": 630},
+  "clear": 27,
+  "paint": {"kerbs": ["#b3202c", "#f1efe8"], "tyres": []},
+  "tyres": [],
+  "masts": [],
+  "trees": [],
+  "hatches": [],
   "kerbs": [
     [308, 334, "left"],
     [362, 414, "left"],

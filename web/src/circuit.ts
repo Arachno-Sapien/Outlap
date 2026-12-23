@@ -1,5 +1,12 @@
 // Turns a measured circuit, such as tracks/kari.json, into a track.
-import { type Gate, gateAt, moveTo, type Point, type Track } from "./track.ts";
+import {
+  type Gate,
+  gateAt,
+  isInside,
+  moveTo,
+  type Point,
+  type Track,
+} from "./track.ts";
 
 type Side = "left" | "right";
 
@@ -10,15 +17,40 @@ export interface Circuit {
   line: [x: number, y: number, left: number, right: number][];
   /** Metres from one point to the next. */
   spacing: number;
-  /** Metres from the start line back to pole, and between slots on one side. */
-  grid: { first: number; gap: number; slots: number };
+  /**
+   * Metres from the start line back to pole, between slots on one side, in from
+   * the edge to the middle of a slot, and across one.
+   */
+  grid: {
+    first: number;
+    gap: number;
+    slots: number;
+    out: number;
+    width: number;
+  };
+  /** Where the pit lane starts and ends. It is always on the left. */
+  pits?: [from: number, to: number];
+  /** The part of the world that gets painted. */
+  land: { x: number; y: number; width: number; height: number };
+  /** How far from the middle of the track plants start to grow. */
+  clear: number;
+  paint: { kerbs: [string, string]; tyres: string[] };
   kerbs: [from: number, to: number, side: Side][];
   /** Paving beside the track, with its width where it is widest. */
   runoffs: [from: number, to: number, side: Side, width: number][];
   /** How far past the edge the barriers stand, at places round the lap. */
-  barriers: Record<Side, [at: number, out: number][]>;
+  barriers?: Record<Side, [at: number, out: number][]>;
+  /** Or one fence round the whole place, back to where it began. */
+  fence?: Point2[];
   /** Walls that stand between the track and the barriers. */
-  walls: [from: number, to: number, side: Side, out: number][];
+  walls: Wall[];
+  /** The same, but made of old tyres. */
+  tyres: Wall[];
+  /** Bands painted right across the road. */
+  hatches: number[];
+  /** Poles with floodlights on. */
+  masts: Point2[];
+  trees: Point2[];
   buildings: {
     at: Point2;
     size: [length: number, width: number, height: number];
@@ -26,12 +58,13 @@ export interface Circuit {
     roof: string;
     wall: string;
   }[];
-  bridge: { from: Point2; to: Point2; width: number; clearance: number };
+  bridge?: { from: Point2; to: Point2; width: number; clearance: number };
   roads: { width: number; line: Point2[] }[];
   old: Point2[][];
   fields: [grows: string, corners: Point2[]][];
 }
 type Point2 = [x: number, y: number];
+type Wall = [from: number, to: number, side: Side, out: number];
 
 export const toPoint = ([x, y]: Point2): Point => ({ x, y });
 
@@ -102,8 +135,12 @@ function between(places: [at: number, value: number][], at: number): number {
     : a[1] + ((b[1] - a[1]) * (at - a[0])) / (b[0] - a[0]);
 }
 
-/** One long barrier on each side, all the way round. */
-function barrier(circuit: Circuit, lap: Lap, side: Side): Point[] {
+/** One long barrier on a side, all the way round. */
+function barrier(
+  lap: Lap,
+  side: Side,
+  stands: [at: number, out: number][],
+): Point[] {
   const places = lap.steps(0, lap.length, 4).slice(0, -1);
   const middle = lap
     .steps(0, lap.length, 4)
@@ -111,7 +148,7 @@ function barrier(circuit: Circuit, lap: Lap, side: Side): Point[] {
   const line: Point[] = [];
   for (const at of places) {
     const edge = lap.beside(at, side, 0);
-    let out = between(circuit.barriers[side], at);
+    let out = between(stands, at);
     for (const other of middle) {
       const along = Math.abs(other.at - at);
       if (Math.min(along, lap.length - along) < 40) continue;
@@ -135,6 +172,27 @@ function barrier(circuit: Circuit, lap: Lap, side: Side): Point[] {
     if (isClear && isForward) line.push(place);
   }
   return [...line, line[0] as Point];
+}
+
+/** A wall round something standing at a place, turned by an angle in degrees. */
+function wallRound(
+  [x, y]: Point2,
+  length: number,
+  width: number,
+  angle = 0,
+): Point[] {
+  const turn = (angle * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn) / 2, Math.sin(turn) / 2];
+  return [
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+  ].map(([a = 0, b = 0]) => ({
+    x: x + a * length * cos - b * width * sin,
+    y: y + a * length * sin + b * width * cos,
+  }));
 }
 
 /** The area between the edge and a line `out` metres past it. */
@@ -175,12 +233,24 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
   const round = lap.steps(0, lap.length, circuit.spacing);
   const closed = (side: Side) => round.map((at) => lap.beside(at, side, 0));
 
+  const fence = circuit.fence?.map(toPoint);
+  const beside = ([from, to, side, out]: Wall) =>
+    lap.steps(from, to, 4).map((at) => lap.beside(at, side, out));
   const barriers = [
-    barrier(circuit, lap, "left"),
-    barrier(circuit, lap, "right"),
-    ...circuit.walls.map(([from, to, side, out]) =>
-      lap.steps(from, to, 4).map((at) => lap.beside(at, side, out)),
-    ),
+    ...(circuit.barriers
+      ? [
+          barrier(lap, "left", circuit.barriers.left),
+          barrier(lap, "right", circuit.barriers.right),
+        ]
+      : []),
+    ...(fence ? [fence] : []),
+    ...circuit.walls.map(beside),
+    ...circuit.masts.map((at) => wallRound(at, 1, 1)),
+    ...circuit.buildings
+      .filter(({ at }) => fence && isInside(fence, toPoint(at)))
+      .map(({ at, size: [length, width], angle }) =>
+        wallRound(at, length + 1, width + 1, angle),
+      ),
   ];
   const area = ({ inner, outer }: ReturnType<typeof strip>) => [
     ...inner,
@@ -193,11 +263,11 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
     ),
     ...circuit.kerbs.map((kerb) => area(strip(lap, kerb, () => KERB))),
     pitLane(circuit, lap),
-  ];
+  ].filter((area) => area.length > 0);
 
   // Pole is on the right, just behind the line.
   const { heading } = lap.at(-circuit.grid.first);
-  const slot = lap.beside(-circuit.grid.first, "right", -3.2);
+  const slot = lap.beside(-circuit.grid.first, "right", -circuit.grid.out);
   const start = { ...slot, heading };
   return moveTo(start, {
     id,
@@ -212,6 +282,7 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
     offCoursePenalty: null,
     hints: ["Cross the line to start your lap.", "Lap under way."],
     barriers,
+    tyres: circuit.tyres.map(beside),
     paved,
     middle: points,
     circuit,
@@ -219,11 +290,13 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
   });
 }
 
-/** Everything between the track and the barrier along the pits. */
-export function pitLane(circuit: Circuit, lap: Lap): Point[] {
-  const places = lap.steps(1985 - lap.length, 352, 4);
+/** Everything between the track and the barrier along the pits, if any. */
+export function pitLane({ pits, barriers }: Circuit, lap: Lap): Point[] {
+  if (!pits || !barriers) return [];
+  // It starts before the line and ends after it.
+  const places = lap.steps(pits[0] - lap.length, pits[1], 4);
   const out = (at: number) =>
-    between(circuit.barriers.left, at < 0 ? at + lap.length : at);
+    between(barriers.left, at < 0 ? at + lap.length : at);
   return [
     ...places.map((at) => lap.beside(at, "left", 0)),
     ...places.toReversed().map((at) => lap.beside(at, "left", out(at))),

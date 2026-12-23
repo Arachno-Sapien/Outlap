@@ -10,6 +10,7 @@ import {
   Group,
   IcosahedronGeometry,
   InstancedMesh,
+  LatheGeometry,
   Matrix4,
   Mesh,
   MeshLambertMaterial,
@@ -22,6 +23,7 @@ import {
   ShapeGeometry,
   SRGBColorSpace,
   type Texture,
+  Vector2,
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -36,8 +38,6 @@ import {
 } from "./circuit.ts";
 import { isInside, type Point, type Track } from "./track.ts";
 
-/** The part of the world that gets painted, m. */
-const LAND = { x: -640, y: -330, width: 1540, height: 630 };
 const WALL_HEIGHT = 0.9;
 
 const GROWS: Record<string, string> = {
@@ -47,6 +47,9 @@ const GROWS: Record<string, string> = {
   green: "#7c8f5a",
   grass: "#84825c",
   dry: "#94896a",
+  sand: "#cbb593",
+  earth: "#b58d64",
+  ploughed: "#98805d",
 };
 
 /** Random numbers that are the same every time, so the trees stay put. */
@@ -104,21 +107,33 @@ function ribbon(
 }
 
 /** Seen from above, whichever way round its corners go. */
-const flat = (shape: BufferGeometry, material: MeshLambertMaterial) => {
+const flat = (
+  shape: BufferGeometry,
+  material: MeshLambertMaterial | MeshStandardMaterial,
+) => {
   material.side = DoubleSide;
   const mesh = new Mesh(shape, material);
   mesh.receiveShadow = true;
   return mesh;
 };
 
-function patch(outline: Point[], height: number, colour: string): Mesh {
+function patch(
+  outline: Point[],
+  height: number,
+  material: MeshLambertMaterial | MeshStandardMaterial,
+): Mesh {
   const shape = new Shape();
   outline.forEach(({ x, y }, index) => {
     if (index === 0) shape.moveTo(x, y);
     else shape.lineTo(x, y);
   });
   const area = new ShapeGeometry(shape).translate(0, 0, height);
-  return flat(area, new MeshLambertMaterial({ color: colour }));
+  // As fine a grain as the road has.
+  const places = area.getAttribute("uv");
+  for (let i = 0; i < places.count; i++) {
+    places.setXY(i, places.getX(i) / 6, places.getY(i) / 6);
+  }
+  return flat(area, material);
 }
 
 /** Fine grain for the ground, light on average. */
@@ -139,11 +154,12 @@ function grain(): Texture {
 
 /** Fields, dirt and roads, painted on one big picture of the land. */
 function land(circuit: Circuit, lap: Lap): Mesh {
-  const scale = 2048 / LAND.width;
-  const { element, context } = canvas(2048, Math.round(LAND.height * scale));
+  const { x: west, y: south, width: wide, height: high } = circuit.land;
+  const scale = 2048 / wide;
+  const { element, context } = canvas(2048, Math.round(high * scale));
   const to = ({ x, y }: Point): [number, number] => [
-    (x - LAND.x) * scale,
-    (LAND.y + LAND.height - y) * scale,
+    (x - west) * scale,
+    (south + high - y) * scale,
   ];
   const outline = (points: Point[]) => {
     context.beginPath();
@@ -151,11 +167,18 @@ function land(circuit: Circuit, lap: Lap): Mesh {
   };
   context.fillStyle = "#8b8262";
   context.fillRect(0, 0, element.width, element.height);
+  // Only the shadow of each field is drawn, because that has soft edges.
+  const { width } = element;
+  context.save();
+  context.shadowOffsetX = width;
+  context.shadowBlur = 5 * scale;
+  context.translate(-width, 0);
   for (const [grows, corners] of circuit.fields) {
-    context.fillStyle = GROWS[grows] ?? "#8b8262";
+    context.shadowColor = GROWS[grows] ?? "#8b8262";
     outline(corners.map(toPoint));
     context.fill();
   }
+  context.restore();
   const random = seeded(11);
   for (let i = 0; i < 2600; i++) {
     const [x, y] = [random() * element.width, random() * element.height];
@@ -176,8 +199,8 @@ function land(circuit: Circuit, lap: Lap): Mesh {
   const places = lap.steps(0, lap.length, 6);
   context.lineJoin = "round";
   for (const [width, colour] of [
-    [34, "rgb(128 126 84 / 0.55)"],
-    [21, "rgb(166 138 106 / 0.5)"],
+    [1.26 * circuit.clear, "rgb(128 126 84 / 0.55)"],
+    [0.78 * circuit.clear, "rgb(166 138 106 / 0.5)"],
   ] as [number, string][]) {
     outline(places.map((at) => lap.at(at)));
     context.lineWidth = width * scale;
@@ -196,7 +219,7 @@ function land(circuit: Circuit, lap: Lap): Mesh {
 
   const material = new MeshLambertMaterial({ map: texture });
   const detail = grain();
-  // The picture is 75 cm a pixel, so grain is added on top close up.
+  // The picture is 30 to 75 cm a pixel, so grain is added on top close up.
   material.onBeforeCompile = (shader) => {
     shader.uniforms.grain = { value: detail };
     shader.fragmentShader = shader.fragmentShader
@@ -207,14 +230,14 @@ function land(circuit: Circuit, lap: Lap): Mesh {
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
-        vec2 place = vMapUv * vec2(${LAND.width.toFixed(1)}, ${LAND.height.toFixed(1)});
+        vec2 place = vMapUv * vec2(${wide.toFixed(1)}, ${high.toFixed(1)});
         float fine = texture2D(grain, place / 5.0).r * texture2D(grain, place / 37.0).r;
         diffuseColor.rgb *= 0.62 + 0.8 * fine;`,
       );
   };
-  const shape = new PlaneGeometry(LAND.width, LAND.height).translate(
-    LAND.x + LAND.width / 2,
-    LAND.y + LAND.height / 2,
+  const shape = new PlaneGeometry(wide, high).translate(
+    west + wide / 2,
+    south + high / 2,
     -0.03,
   );
   const mesh = new Mesh(shape, material);
@@ -268,11 +291,14 @@ function road(circuit: Circuit, lap: Lap): Object3D[] {
     const { inner, outer } = strip(lap, runoff, bulge(runoff[3]));
     return ribbon(inner, outer, 0.006);
   });
-  const [red, white] = [new Color(0xb3202c), new Color(0xf1efe8)];
+  const [dark, pale] = circuit.paint.kerbs.map((name) => new Color(name)) as [
+    Color,
+    Color,
+  ];
   const kerbs = circuit.kerbs.flatMap(([from, to, side]) => {
     const along = lap.steps(from, to, 1.2);
     const line = (out: number) => along.map((at) => lap.beside(at, side, out));
-    const stripes = (index: number) => (index % 2 ? red : white);
+    const stripes = (index: number) => (index % 2 ? dark : pale);
     return [ribbon(line(0.05), line(KERB), 0.03, stripes)];
   });
 
@@ -293,22 +319,45 @@ function road(circuit: Circuit, lap: Lap): Object3D[] {
       ),
     );
   };
-  bar(-0.3, "left", 0, -13, 0.5);
-  const { first, gap, slots } = circuit.grid;
+  const across = (at: number) => lap.at(at).left + lap.at(at).right;
+  bar(-0.3, "left", 0, -across(0), 0.5);
+  for (const at of circuit.hatches) {
+    bar(at, "left", 0, -across(at), 0.25);
+    bar(at + 3, "left", 0, -across(at), 0.15);
+    for (let from = 0.5; from < across(at) - 0.8; from += 1) {
+      bar(at + 0.6, "left", -from, -from - 0.5, 2.1);
+    }
+  }
+  const { first, gap, slots, out, width } = circuit.grid;
+  const [near, far] = [width / 2 - out, -width / 2 - out];
   for (let slot = 0; slot < slots; slot++) {
     const side = slot % 2 ? "left" : "right";
     const front = -first - (slot * gap) / 2;
-    bar(front, side, -2, -4.6, 0.15);
-    bar(front - 1.2, side, -4.5, -4.65, 1.2);
-    bar(front - 1.2, side, -1.95, -2.1, 1.2);
+    bar(front, side, near, far, 0.15);
+    bar(front - 1.2, side, far + 0.1, far - 0.05, 1.2);
+    bar(front - 1.2, side, near + 0.05, near - 0.1, 1.2);
   }
   const layers = [
-    ...circuit.old.map((corners) => patch(corners.map(toPoint), 0, "#6d6a64")),
-    patch(pitLane(circuit, lap), 0.003, "#67655f"),
-    flat(
-      mergeGeometries(concrete),
-      new MeshLambertMaterial({ color: 0xcfc9b8 }),
+    ...circuit.old.map((corners) =>
+      patch(corners.map(toPoint), 0, tarmac.clone()),
     ),
+    ...(circuit.pits
+      ? [
+          patch(
+            pitLane(circuit, lap),
+            0.003,
+            new MeshLambertMaterial({ color: 0x67655f }),
+          ),
+        ]
+      : []),
+    ...(concrete.length > 0
+      ? [
+          flat(
+            mergeGeometries(concrete),
+            new MeshLambertMaterial({ color: 0xcfc9b8 }),
+          ),
+        ]
+      : []),
     surface,
     rubber,
     flat(
@@ -389,7 +438,12 @@ function building({
 }
 
 /** The footbridge over the start of the lap. */
-function bridge({ from, to, width, clearance }: Circuit["bridge"]): Mesh {
+function bridge({
+  from,
+  to,
+  width,
+  clearance,
+}: NonNullable<Circuit["bridge"]>): Mesh {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]) + 4;
   const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
   const parts = [
@@ -420,6 +474,29 @@ function bridge({ from, to, width, clearance }: Circuit["bridge"]): Mesh {
   );
   mesh.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 0);
   mesh.rotation.z = angle;
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/** Tall poles, each with a frame of lamps at the top. */
+function floodlights(places: Circuit["masts"]): Mesh {
+  const mast = mergeGeometries([
+    new CylinderGeometry(0.09, 0.2, 14, 6).rotateX(Math.PI / 2),
+    ...[5.6, 6.3, 7].flatMap((z) => [
+      new BoxGeometry(2.6, 0.08, 0.08).translate(0, 0, z),
+      ...[-1.1, -0.37, 0.37, 1.1].map((x) =>
+        new BoxGeometry(0.42, 0.3, 0.42).translate(x, 0, z),
+      ),
+    ]),
+  ]).translate(0, 0, 7);
+  const mesh = new Mesh(
+    mergeGeometries(
+      places.map(([x, y], index) =>
+        mast.clone().rotateZ(index).translate(x, y, 0),
+      ),
+    ),
+    new MeshLambertMaterial({ color: 0x8b9299 }),
+  );
   mesh.castShadow = true;
   return mesh;
 }
@@ -514,7 +591,10 @@ function greenery(circuit: Circuit, lap: Lap): Object3D[] {
     at: toPoint(at),
     reach: size[0] / 2 + 4,
   }));
+  const { clear } = circuit;
+  const fence = circuit.fence?.map(toPoint);
   const isFree = (point: Point, room: number) =>
+    !(fence && isInside(fence, point)) &&
     middle.every(({ x, y }) => Math.hypot(x - point.x, y - point.y) > room) &&
     blocks.every(
       ({ at, reach }) => Math.hypot(at.x - point.x, at.y - point.y) > reach,
@@ -533,16 +613,22 @@ function greenery(circuit: Circuit, lap: Lap): Object3D[] {
     const count = Math.min(420, ((width * height) / 10_000) * dense);
     for (let i = 0; i < count; i++) {
       const place = { x: left + random() * width, y: low + random() * height };
-      if (!isInside(outline, place) || !isFree(place, 27)) continue;
+      if (!isInside(outline, place) || !isFree(place, clear)) continue;
       if (grows === "palms") palms?.push(place);
       else if (grows === "orchard" || random() < 0.45) trees?.push(place);
       else bushes?.push(place);
     }
   }
+  trees?.push(...circuit.trees.map(toPoint));
   // Scrub along the outside of the barriers.
   for (const at of lap.steps(0, lap.length, 9)) {
-    const place = lap.beside(at + random() * 6, "left", 24 + random() * 20);
-    if (isFree(place, 25)) (random() < 0.5 ? trees : bushes)?.push(place);
+    const place = lap.beside(
+      at + random() * 6,
+      "left",
+      clear - 3 + random() * 20,
+    );
+    if (isFree(place, clear - 2))
+      (random() < 0.5 ? trees : bushes)?.push(place);
   }
   return [
     plants(palm(), palms ?? [], random),
@@ -561,7 +647,8 @@ export function makeCircuit(track: Track): Group {
     land(circuit, lap),
     ...road(circuit, lap),
     ...circuit.buildings.map(building),
-    bridge(circuit.bridge),
+    ...(circuit.bridge ? [bridge(circuit.bridge)] : []),
+    ...(circuit.masts.length > 0 ? [floodlights(circuit.masts)] : []),
     ...greenery(circuit, lap),
   );
   // The circuit is measured from its own origin, and the car starts at 0, 0.
@@ -606,6 +693,8 @@ export function makeBarriers(track: Track): Group {
       into.push(p.x, p.y, z);
     }
   };
+  const { circuit } = track;
+  const fences = circuit?.barriers ? 2 : circuit?.fence ? 1 : 0;
   (track.barriers ?? []).forEach((line, index) => {
     let along = 0;
     line.slice(1).forEach((b, i) => {
@@ -625,8 +714,8 @@ export function makeBarriers(track: Track): Group {
           for (let c = 0; c < 6; c++)
             colours.push(colour.r, colour.g, colour.b);
         }
-        // The two that go all the way round also keep people out.
-        if (index < 2 && track.circuit) {
+        // The ones that go all the way round also keep people out.
+        if (index < fences) {
           upright(from, to, WALL_HEIGHT, 2.6, wire);
           const [u, w] = [along / 0.9, (along + length / pieces) / 0.9];
           places.push(u, 0, w, 0, w, 2, u, 0, w, 2, u, 2);
@@ -647,7 +736,46 @@ export function makeBarriers(track: Track): Group {
   wall.castShadow = wall.receiveShadow = true;
   group.add(wall);
   if (posts.length > 0) group.add(...fence(wire, places, posts));
+  if (track.tyres && track.tyres.length > 0) group.add(tyreWalls(track));
   return group;
+}
+
+/** Old tyres in stacks of three, painted a few stacks at a time. */
+function tyreWalls({ tyres = [], circuit }: Track): InstancedMesh {
+  const SIZE = 0.3;
+  const places = tyres.flatMap((line) =>
+    line.slice(1).flatMap((b, i) => {
+      const a = line[i] as Point;
+      const count = Math.round(Math.hypot(b.x - a.x, b.y - a.y) / (2 * SIZE));
+      return Array.from({ length: count }, (_, k) => ({
+        x: a.x + ((b.x - a.x) * k) / count,
+        y: a.y + ((b.y - a.y) * k) / count,
+      }));
+    }),
+  );
+  // Each tyre bulges out between the two flat sides it lies on.
+  const outline = [0, 1, 2].flatMap((tyre) => [
+    new Vector2(SIZE * 0.82, tyre * 0.24),
+    new Vector2(SIZE, tyre * 0.24 + 0.06),
+    new Vector2(SIZE, tyre * 0.24 + 0.18),
+  ]);
+  const stack = new LatheGeometry(
+    [...outline, new Vector2(SIZE * 0.82, 0.72), new Vector2(0.14, 0.72)],
+    8,
+  ).rotateX(Math.PI / 2);
+  const mesh = new InstancedMesh(
+    stack,
+    new MeshLambertMaterial({ side: DoubleSide }),
+    places.length,
+  );
+  const colours = (circuit?.paint.tyres ?? []).map((name) => new Color(name));
+  places.forEach(({ x, y }, index) => {
+    mesh.setMatrixAt(index, new Matrix4().makeTranslation(x, y, 0));
+    const colour = colours[Math.floor(index / 3) % colours.length];
+    if (colour) mesh.setColorAt(index, colour);
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 
 function fence(

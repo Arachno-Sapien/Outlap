@@ -147,7 +147,8 @@ export class Game {
   /** Tells the physics where the barriers are. */
   #putUpWalls() {
     const { front, back, side } = boxOf(this.#spec);
-    const walls = (this.#run.track.barriers ?? []).flatMap((line) =>
+    const { barriers = [], tyres = [] } = this.#run.track;
+    const walls = [...barriers, ...tyres].flatMap((line) =>
       line.slice(1).flatMap((to, i) => {
         const from = line[i] ?? to;
         // The physics measures from the centre of gravity, not from the nose.
