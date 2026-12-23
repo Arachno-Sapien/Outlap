@@ -63,7 +63,6 @@ try {
   const setups = new Setups(store, defaults.ev, isValid);
 
   const dialog = find<HTMLDialogElement>("settings");
-  const settings = mountSettings(dialog, { setups, defaults, check });
 
   const wheelDialog = find<HTMLDialogElement>("wheel");
   const designer = find<HTMLDialogElement>("designer");
@@ -111,6 +110,14 @@ try {
   });
   if (bodies.start) setups.setCurrent(bodies.start);
   setups.onChange = (spec) => bodies.keep(spec);
+  const kinds = () => bodies.stock?.kinds ?? ["ev", "cv"];
+  const settings = mountSettings(dialog, {
+    setups,
+    defaults,
+    check,
+    kinds,
+    isStock: () => bodies.stock !== undefined,
+  });
   const { id: carId, look: usualLook } = bodies.stock ?? FIRST_CAR;
   const look = loadLook(store, carId, usualLook);
   if (bodies.stock) scene.setLook(look);
@@ -157,7 +164,8 @@ try {
   };
   const tuneSound = (spec: CarSpec) =>
     sound.tune({
-      cylinders: engineIn(spec)?.cylinders,
+      // An engine of the player's own is taken for a common one of its class.
+      cylinders: engineIn(spec)?.cylinders ?? (spec.class === "kart" ? 2 : 4),
       motors: motorIn(spec)?.count,
     });
   const pace = new Pace(() => graphics.use("light"));
@@ -209,7 +217,7 @@ try {
       dialog.showModal();
     },
     usualLook: () => bodies.stock?.look,
-    kinds: () => bodies.stock?.kinds ?? ["ev", "cv"],
+    kinds,
     link: linkButton("Copy a link to this set-up", () => ({
       shared: { spec: setups.current, look: garage.look },
       said: !bodies.stock
@@ -296,8 +304,9 @@ try {
   find("leave-settings").addEventListener("submit", (event) => {
     if (!settings.isReady()) event.preventDefault();
   });
-  dialog.addEventListener("close", () => {
+  dialog.addEventListener("close", async () => {
     settings.discard();
+    await bodies.follow();
     drive(setups.current);
     garage.refresh();
   });
@@ -319,6 +328,7 @@ try {
     onTake: async ({ spec, look, track }) => {
       const before = tracks.chosen();
       const undoCar = await bodies.useStock(spec);
+      if (!undoCar) return undefined;
       // Undoing puts the colours back on the car that they were taken from.
       const [car, colours] = [bodies.stock?.id ?? "", garage.look];
       garage.paint(look);

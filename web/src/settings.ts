@@ -11,6 +11,10 @@ interface Options {
   defaults: Defaults;
   /** Asks the physics what is wrong with a spec, if anything. */
   check(spec: CarSpec): SpecError | undefined;
+  /** What can power the car in use. */
+  kinds(): CarSpec["powertrain"]["type"][];
+  /** Whether it is one of the game's cars, whose class comes with the body. */
+  isStock(): boolean;
 }
 
 export interface Settings {
@@ -31,7 +35,7 @@ const NOT_STORED =
 
 export function mountSettings(
   root: HTMLElement,
-  { setups, defaults, check }: Options,
+  { setups, defaults, check, kinds, isStock }: Options,
 ): Settings {
   const edit = (spec: CarSpec) => new Draft(spec, defaults, check);
   let draft = edit(setups.current);
@@ -106,6 +110,8 @@ export function mountSettings(
           // A motor has no gearbox and an engine has no battery limit.
           // A kart has a solid axle in place of a differential.
           ({ path }) =>
+            (path !== "class" || !isStock()) &&
+            (path !== "powertrain.type" || kinds().length > 1) &&
             (path !== "differential.lock" || draft.spec.class !== "kart") &&
             (!path.startsWith("powertrain.") ||
               readPath(draft.recommended, path) !== undefined),
@@ -159,7 +165,7 @@ export function mountSettings(
       make(
         "optgroup",
         { label: "Defaults" },
-        ...options(Object.values(defaults)),
+        ...options(kinds().map((kind) => defaults[kind])),
       ),
     );
     if (setups.saved.length > 0) {

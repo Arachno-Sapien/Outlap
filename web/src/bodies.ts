@@ -166,27 +166,60 @@ export async function mountBodies(options: Options) {
     const usual = own ? usualFor(own.made.class) : stock.usual;
     defaults.ev = own ? sizedLike(usual.ev, own) : usual.ev;
     defaults.cv = own ? sizedLike(usual.cv, own) : usual.cv;
-    remember();
     show();
   }
 
-  /** Changes to another car, by its id. */
-  async function choose(id: string) {
+  /**
+   * Remembers a set-up with the car it was made for. That can be another one than
+   * the car in use, for a moment, when a saved set-up has just been loaded.
+   */
+  function fileAway(spec: CarSpec) {
+    setUps.set(stockFor(spec).id, spec);
+  }
+
+  /** Changes to another car, by its id. False if that didn't work. */
+  async function choose(id: string): Promise<boolean> {
     say("");
     choices += 1;
     const choice = choices;
     const ours = STOCK_CARS.find((other) => other.id === id);
     const car = ours ?? cars.cars.find((other) => other.id === id);
-    if (!car) return show();
-    const body = await ("made" in car ? open(car) : fetchModel(car));
+    const body = car && (await ("made" in car ? open(car) : fetchModel(car)));
     // A big car can take longer to open than a smaller one chosen after it.
-    if (choice !== choices) return;
+    if (choice !== choices) return false;
     // Without its model the first car is a box, which drives just as well.
-    if (!body && car !== FIRST_CAR) return show();
-    if (!own) setUps.set(stock.id, options.current());
+    if (!car || (!body && car !== FIRST_CAR)) {
+      show();
+      return false;
+    }
+    if (!own) fileAway(options.current());
     wear(car, body);
+    remember();
     if (ours) options.onStock(ours);
     options.onCar("made" in car ? car.spec : setUpOf(car));
+    return true;
+  }
+
+  /**
+   * Changes to the one of the game's cars that this set-up was made for. Gives
+   * back an undo, or nothing if that car didn't load.
+   */
+  async function useStock(
+    spec: CarSpec,
+  ): Promise<(() => Promise<void>) | undefined> {
+    const [before, id] = [options.current(), own?.id ?? stock.id];
+    const wanted = stockFor(spec);
+    const kept = setUps.get(wanted.id);
+    if (!(await choose(wanted.id))) return undefined;
+    const replaced = options.current();
+    options.onCar(spec);
+    return async () => {
+      options.onCar(replaced);
+      await choose(id);
+      options.onCar(before);
+      if (wanted.id !== id && kept) setUps.set(wanted.id, kept);
+      remember();
+    };
   }
 
   async function fetchModel(car: StockCar): Promise<Object3D | undefined> {
@@ -225,7 +258,8 @@ export async function mountBodies(options: Options) {
     if (!car) return show();
     const model = await cars.model(id).catch(() => undefined);
     const wasOwn = own?.id === car.id;
-    if (wasOwn) await choose(stock.id);
+    // The first car is always there, whatever the connection does.
+    if (wasOwn && !(await choose(stock.id))) await choose(FIRST_CAR.id);
     await cars.remove(car.id);
     show();
     const undo = async () => {
@@ -299,7 +333,9 @@ export async function mountBodies(options: Options) {
     // Storage is blocked, or holds something else.
   }
   for (const [id, spec] of Object.entries(last?.setUps ?? {})) {
-    if (isValid(spec)) setUps.set(id, spec as CarSpec);
+    if (isValid(spec) && stockFor(spec as CarSpec).id === id) {
+      setUps.set(id, spec as CarSpec);
+    }
   }
   stock = STOCK_CARS.find(({ id }) => id === last?.stock) ?? FIRST_CAR;
   const car = cars.cars.find(({ id }) => id === last?.id);
@@ -309,13 +345,14 @@ export async function mountBodies(options: Options) {
     wear(car, body);
   } else if (stock !== FIRST_CAR) {
     const fetched = await fetchModel(stock);
-    // Offline, perhaps. The first car is always there.
+    // Offline, perhaps. The first car is always there, and this one is still
+    // the one to come back to next time.
     if (fetched) wear(stock, fetched);
     else wear(FIRST_CAR, model);
   } else {
     show();
   }
-  if (isLost) {
+  if (isLost && !cars.cars.some(({ id }) => id === last?.id)) {
     remember();
     if (!car) {
       say("Your own car is no longer in this browser. Bring it from its file.");
@@ -336,28 +373,23 @@ export async function mountBodies(options: Options) {
      */
     get start(): CarSpec | undefined {
       if (own) return own.spec;
-      return isLost || stock !== FIRST_CAR
-        ? setUpOf(stock)
-        : setUps.get(stock.id);
+      const isOther = isLost || stockFor(options.current()) !== stock;
+      return isOther ? setUpOf(stock) : setUps.get(stock.id);
     },
+    useStock,
     /**
-     * Changes to the one of the game's cars that this set-up was made for. Gives
-     * back an undo.
+     * Puts on the body that the set-up in use was made for, if another is on.
+     * A set-up saved with one of the game's cars can be loaded in any of them.
      */
-    async useStock(spec: CarSpec): Promise<() => Promise<void>> {
-      const [before, id] = [options.current(), own?.id ?? stock.id];
+    async follow() {
+      const spec = options.current();
       const wanted = stockFor(spec);
-      const kept = setUps.get(wanted.id);
-      await choose(wanted.id);
-      const replaced = options.current();
-      options.onCar(spec);
-      return async () => {
-        options.onCar(replaced);
-        await choose(id);
-        options.onCar(before);
-        if (wanted.id !== id && kept) setUps.set(wanted.id, kept);
-        remember();
-      };
+      if (own || wanted === stock) return;
+      if (await useStock(spec)) {
+        say(`Changed to ${wanted.name}, the car ${spec.name} was made for.`);
+      } else {
+        options.onCar(setUpOf(stock));
+      }
     },
     /** Keeps how the car in use is set up. */
     keep(spec: CarSpec) {
@@ -365,7 +397,7 @@ export async function mountBodies(options: Options) {
         cars.setUp(own.id, spec);
         return;
       }
-      setUps.set(stock.id, spec);
+      fileAway(spec);
       remember();
     },
   };

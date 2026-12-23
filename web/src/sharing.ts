@@ -46,8 +46,8 @@ interface Options {
   isValid(spec: unknown): boolean;
   /** What is in it, in words, line by line. */
   describe(shared: Shared): string[];
-  /** Starts using it, and gives back how to undo that. */
-  onTake(shared: Shared): Promise<() => Promise<void>>;
+  /** Starts using it. Gives back how to undo that, or nothing if it failed. */
+  onTake(shared: Shared): Promise<(() => Promise<void>) | undefined>;
 }
 
 /** Asks whether to use what is in a link, when the page is opened with one. */
@@ -80,6 +80,18 @@ export function mountReceived({ root, isValid, describe, onTake }: Options) {
     }
     const take = button("Use it", async () => {
       const undo = await onTake(shared);
+      if (!undo) {
+        say(
+          "The car in this link didn't load. Check your connection and try again.",
+          make(
+            "div",
+            { className: "choices" },
+            button("No thanks", close),
+            take,
+          ),
+        );
+        return;
+      }
       say(
         "It's ready. Press Play to have a look, or go straight to the race.",
         make(
