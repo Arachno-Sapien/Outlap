@@ -14,6 +14,7 @@ import {
   Group,
   HemisphereLight,
   InstancedMesh,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -35,12 +36,14 @@ import {
 import { boxCar, type CarParts, fitModel } from "./car.ts";
 import type { CarState } from "./car-state.ts";
 import { type Look, PAINT } from "./look.ts";
-import { boxOf } from "./run.ts";
+import { boxOf, crossing } from "./run.ts";
 import { makeBarriers, makeCircuit, makeHills } from "./scenery.ts";
 import { HORIZON, Sky, SUN } from "./sky.ts";
 import type { CarSpec } from "./spec.ts";
-import type { Cone, Track } from "./track.ts";
+import type { Cone, Point, Track } from "./track.ts";
 
+/** From the top of the picture to the bottom, degrees. */
+const FIELD_OF_VIEW = 55;
 const TARMAC = 0x5a5f66;
 const CHALK = 0xf3f1ea;
 const MARKING = 0xffd02b;
@@ -99,7 +102,7 @@ interface Tumble {
 export class TrackScene {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
-  readonly #camera = new PerspectiveCamera(55, 1, 0.3, 1200);
+  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.3, 1200);
   readonly #sky = new Sky();
   readonly #sun = new DirectionalLight(0xfff1dc, 3.4);
   readonly #hills = makeHills();
@@ -348,7 +351,11 @@ export class TrackScene {
     this.#surround(0, 0);
     this.#resize();
     // Further back when the picture is narrow, or the car wouldn't fit.
-    const distance = 5.2 * this.#size * Math.max(1, 1.25 / this.#camera.aspect);
+    const wanted = 5.2 * this.#size * Math.max(1, 1.25 / this.#camera.aspect);
+    // Where a barrier is in the way, it stays closer and sees wider instead.
+    const distance = Math.min(wanted, this.#roomTowards(turn));
+    const height = Math.tan(MathUtils.degToRad(FIELD_OF_VIEW / 2)) * wanted;
+    this.#camera.fov = MathUtils.radToDeg(2 * Math.atan(height / distance));
     this.#camera.position.set(
       distance * Math.cos(turn),
       distance * Math.sin(turn),
@@ -358,7 +365,28 @@ export class TrackScene {
     this.#aside = aside;
     this.#stepAside();
     this.#renderer.render(this.#scene, this.#camera);
+    this.#camera.fov = FIELD_OF_VIEW;
     this.#camera.clearViewOffset();
+  }
+
+  /** How far the camera can back away from the parked car this way, m. */
+  #roomTowards(turn: number): number {
+    const FAR = 100;
+    const from = { x: FAR * Math.cos(turn), y: FAR * Math.sin(turn) };
+    let room = FAR;
+    for (const line of this.#track?.barriers ?? []) {
+      line.slice(1).forEach((left, i) => {
+        const right = line[i] as Point;
+        for (const wall of [
+          { left, right },
+          { left: right, right: left },
+        ]) {
+          const met = crossing(wall, from, { x: 0, y: 0 });
+          if (met) room = Math.min(room, FAR * (1 - met.when));
+        }
+      });
+    }
+    return Math.max(room - 0.5, 2.5);
   }
 
   /** Points the camera straight behind the car at once, after a reset. */
