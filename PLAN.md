@@ -14,6 +14,7 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | The uploaded model is visual only | Physics can't be read from a mesh, apart from where the wheels are and how big they are. The player enters the wheelbase and the weight. Collisions use a simple box. |
 | GLB first, STEP later | SolidWorks can export GLB. STEP can be added in the browser with an OpenCascade WASM build. |
 | Players' cars stay in their own browser | Decided in December 2026. No storage to pay for or look after, and a team's design never leaves their computer. The price is that a link can't carry a 3D model, so that goes as a file. Online storage can still be added for sharing alone. |
+| Published on Cloudflare Pages, by hand | The game is nothing but files, which are free there however many people play. Pages gives each project an address of its own. Its successor, Workers, puts one name for the whole account in every address. From `web`, `npm run build` and then `npx wrangler pages deploy --branch main` publishes an update. |
 | A link carries the set-up, the colours and the track | It is all in the part after the #, which never reaches a server. The player's name is left out. |
 | The wheels are found by their shape | CAD files say nothing about which way is up, what the units are or what is a wheel. A point on a tread that stands on the ground fits one wheel only, so all of them vote. One click puts a missed wheel right. |
 | Tyre grip coefficient falls as load rises | Without this, adding weight does nothing in corners and most build choices stop mattering. |
@@ -127,7 +128,7 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [x] Screen layout: a bar with floating panels to pin, move and hide, a map and a dash
 - [x] Sound: motor or engine, tyres, wind, grass, cones and barriers, made in the browser with no sound files. Measured for pitch, loudness and clipping, but still to be judged by ear
 - [x] Pages: Home, Car, Track and Race, with Back and Next. The Car page has a 3D preview, colours, and five engines brought forward from Phase 4
-- [ ] Put it online, on Cloudflare. Held back until players can bring their own cars
+- [x] Put it online, on Cloudflare: https://outlap-game.pages.dev. Held back until players could bring their own cars
 
 Done when five people have driven it and want another go.
 

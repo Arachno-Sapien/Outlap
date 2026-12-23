@@ -1,6 +1,7 @@
-// Puts the built game online as a Cloudflare Worker with nothing but files.
+// Where Cloudflare Pages finds the built game. `npm run build` first, then
+// `npx wrangler pages deploy --branch main`.
 {
-  "name": "outlap",
+  "name": "outlap-game",
   "compatibility_date": "2026-12-23",
-  "assets": { "directory": "./dist" }
+  "pages_build_output_dir": "./dist"
 }

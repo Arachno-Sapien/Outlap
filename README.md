@@ -9,6 +9,8 @@
 
 Outlap is a browser racing game for Formula Student cars and go-karts. Bring the 3D model of your own car, set its specs and drive it. The specs change how the car handles.
 
+**[Play it at outlap-game.pages.dev](https://outlap-game.pages.dev)**. There is nothing to install, and it needs a keyboard, a gamepad or a steering wheel.
+
 **What works today:** an original Formula Student car and two karts on Kari Motor Speedway and two kart tracks in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose from four motors and nine engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
 
 **What is only planned:** a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
