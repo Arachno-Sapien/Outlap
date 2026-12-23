@@ -153,7 +153,7 @@ Done when no single build wins every event.
 - [x] Its own physics: solid rear axle, no suspension, inside rear wheel lifts in corners
 - [x] An electric kart and a superkart to look at, and the player's own from a file
 - [x] Motors of 4.8, 10 and 20 kW, and two-strokes of 60, 100, 125 and 250 cc
-- [x] Sounds of their own. Measured, but still to be judged by ear
+- [x] Sounds of their own. Listened to in December 2026, which led to one fix at the start of the electric kart
 - [ ] One kart track
 
 ### Later
