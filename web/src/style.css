@@ -444,6 +444,10 @@ fieldset.cards {
   display: none;
 }
 
+#fitting {
+  margin: 0;
+}
+
 #fitting form {
   display: flex;
   flex-direction: column;

@@ -11,8 +11,11 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Browser game, not Godot or Bevy | No install, a shared car is just a URL, and CAD files can be processed on the page. The tracks are flat, so a scene editor adds little. |
 | Physics in Rust, compiled to WASM | Fast and deterministic. The same code can re-run a lap on a server to check leaderboard times. |
 | Custom vehicle model, no physics engine | Tyres, weight transfer and drivetrain are the whole game. A general rigid-body engine doesn't help with them. |
-| The uploaded model is visual only | Physics can't be read from a mesh. The player marks the wheel centres and enters mass and centre of gravity. Collisions use a simple box. |
+| The uploaded model is visual only | Physics can't be read from a mesh, apart from where the wheels are and how big they are. The player enters the wheelbase and the weight. Collisions use a simple box. |
 | GLB first, STEP later | SolidWorks can export GLB. STEP can be added in the browser with an OpenCascade WASM build. |
+| Players' cars stay in their own browser | Decided in December 2026. No storage to pay for or look after, and a team's design never leaves their computer. The price is that a link can't carry a 3D model, so that goes as a file. Online storage can still be added for sharing alone. |
+| A link carries the set-up, the colours and the track | It is all in the part after the #, which never reaches a server. The player's name is left out. |
+| The wheels are found by their shape | CAD files say nothing about which way is up, what the units are or what is a wheel. A point on a tread that stands on the ground fits one wheel only, so all of them vote. One click puts a missed wheel right. |
 | Tyre grip coefficient falls as load rises | Without this, adding weight does nothing in corners and most build choices stop mattering. |
 | Battery size limits power as well as adding weight | Otherwise the smallest battery always wins. |
 | No fuel tank choice until Endurance exists | A few kilograms of fuel makes almost no difference in short events. |
@@ -106,7 +109,7 @@ Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predi
 
 Where it stands: the tests pass, and the car was driven by hand and judged good in December 2026. It runs at 144 fps on Intel UHD integrated graphics, but hasn't been tried on a weaker laptop. CI passes on x86 and ARM, so native Rust and WASM give the same bits on both.
 
-### Phase 2: a real car (current)
+### Phase 2: a real car
 
 - [x] Load a Formula Student car GLB in place of the box, with wheels that spin and steer. It is our own design for now, not a real car's CAD
 - [x] Lap timer, cone hits and penalties, with the best run at each event kept in the browser
@@ -119,18 +122,21 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [x] Screen layout: a bar with floating panels to pin, move and hide, a map and a dash
 - [x] Sound: motor or engine, tyres, wind, grass, cones and barriers, made in the browser with no sound files. Measured for pitch, loudness and clipping, but still to be judged by ear
 - [x] Pages: Home, Car, Track and Race, with Back and Next. The Car page has a 3D preview, colours, and five engines brought forward from Phase 4
-- [ ] Put it online
+- [ ] Put it online, on Cloudflare. Held back until players can bring their own cars
 
 Done when five people have driven it and want another go.
 
-### Phase 3: bring your own car
+### Phase 3: bring your own car (current)
 
-- [ ] Upload a GLB, fix its scale and direction, reduce its triangle count in the browser
-- [ ] Click the four wheel centres, fill in a short spec form with sensible defaults
-- [ ] Share link, for cars and for tracks. Cars are unlisted by default and can be deleted
-- [ ] Limits on file size and triangle count, and checks on every uploaded file
+- [x] Load a GLB, fix its scale and direction, reduce its triangle count in the browser
+- [x] Find the four wheels, or click on them, and fill in a name, a wheelbase and a weight. The rest starts from the reference car
+- [x] Cars kept in the browser, saved to a file with the set-up inside, and deleted again
+- [x] Links for set-ups, colours and tracks
+- [x] Limits on file size and triangle count, and checks on every file
 
 Done when a teammate gets their own car driving in under five minutes without help.
+
+Where it stands: tried with files made to be awkward (millimetres, z up, backwards, one single mesh, 2.2 million triangles, a car on a stand), but not yet with a real team's CAD export, or by a person who hasn't seen it before.
 
 ### Phase 4: the garage
 
@@ -150,5 +156,4 @@ A desktop version, first as the same game in a window (Tauri), then with its own
 
 ## Open questions
 
-- Where shared cars are stored. Not needed until Phase 3.
 - Licence for the repo.

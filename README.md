@@ -7,11 +7,11 @@
 
 [![CI](https://github.com/Arachno-Sapien/Outlap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Arachno-Sapien/Outlap/actions/workflows/ci.yml)
 
-Outlap is a browser racing game for Formula Student cars and go-karts. The aim is that you upload the 3D model of your own car, set its specs, and send someone a link so they can drive it. The specs change how the car handles.
+Outlap is a browser racing game for Formula Student cars and go-karts. Bring the 3D model of your own car, set its specs and drive it. The specs change how the car handles.
 
-**What works today:** an original Formula Student car on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose an electric motor or one of five engines, paint the car, change every value in its spec, and save your own setups in the browser.
+**What works today:** an original Formula Student car on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose an electric motor or one of five engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
 
-**What is only planned:** uploading your own model, share links, a kart and a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
+**What is only planned:** a kart and a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
 ![A red car with a tall rear wing sliding left into the first corner of a sunny circuit, beside a low barrier with palm trees behind it. A timer reads 10.77 seconds, a map shows where the car is, and a dial says 47 km/h.](docs/driving.png)
 
@@ -67,6 +67,22 @@ The circuit near Coimbatore as it has been since its 2020 rebuild. [kari.json](t
 
 It isn't exact in every way. The ground is flat, while the real one rises and falls, and the heights of walls and buildings are guesses. This project has no connection with the circuit or its owners.
 
+## Bring your own car
+
+![The page for fitting a car. The wheels of a red car are marked in yellow, and an arrow on the ground points out of its nose. Beside it are buttons to turn it, and boxes for its name, wheelbase and weight.](docs/fitting.png)
+
+On the Car page, press "Bring your own car" and choose a GLB file. Blender and many CAD programs can save one. The game turns the car the right way up, finds its wheels and works out the units, whichever way it was drawn. Check that the wheels are yellow and that the arrow points out of the nose, fill in the wheelbase and the weight, and drive.
+
+Heavy models are thinned out to 120,000 triangles at most, finest detail first. Files can be up to 200 MB and 6 million triangles, without compression.
+
+**Your car stays in your browser.** It is never uploaded. That also means clearing the browser's data deletes it, so press "Save to file" to keep a copy. The file has the set-up inside, opens in Blender, and is how you give your car to a friend.
+
+How the wheels are found is explained in [find-wheels.ts](web/src/find-wheels.ts).
+
+## Share a set-up or a track
+
+"Copy a link" on the Car and Track pages puts the set-up, its colours and the track into the link itself. There is no server behind it, and your name isn't in it. Whoever opens the link is asked before anything of theirs changes.
+
 ## Bring your own track
 
 **Draw it.** On the Track page, press "Draw a track" and click from corner to corner. The game rounds the corners, puts out the cones, and says what a real event wouldn't allow. Click the first corner again to make a loop, or click a straight to put a slalom on it.
@@ -94,7 +110,7 @@ The engines are typical of what teams use, from a 390 cc single to a 700 cc twin
 
 The car is our own design, not a copy of a real one. [make-car.ts](web/tools/make-car.ts) builds it from code and writes [outlap-one.glb](assets/cars/outlap-one.glb), which opens in Blender and other 3D tools. After changing the script, run `npm run car` from `web`.
 
-Only the looks come from the model. The physics uses the car's spec, and the model is stretched to fit it. Another GLB can take its place if its wheels are separate parts called `Wheel_FL`, `Wheel_FR`, `Wheel_RL` and `Wheel_RR`.
+Only the looks come from the model. The physics uses the car's spec, and the model is stretched to fit it.
 
 ## How the physics works
 
