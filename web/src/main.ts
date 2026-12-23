@@ -192,7 +192,7 @@ try {
       motors: motorIn(spec)?.count,
     });
   };
-  const pace = new Pace(() => graphics.use("light"));
+  const pace = new Pace(() => graphics.ease());
   const sound = mountSound(store);
   const game = new Game(
     driven,
@@ -277,10 +277,14 @@ try {
     button.addEventListener("click", onClick);
     return button;
   };
-  const graphics = mountGraphics(store, (choice) => {
-    scene.setGraphics(choice);
-    pace.forget();
-  });
+  const graphics = mountGraphics(
+    store,
+    (choice) => {
+      scene.setGraphics(choice);
+      pace.forget();
+    },
+    () => scene.isStrong(),
+  );
   help.append(
     sound.element,
     graphics.element,

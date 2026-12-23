@@ -1,72 +1,90 @@
-// The sky, the clouds and the sun.
+// The sky, the sun and the light they give. Both the picture and the light come from
+// the same photograph, so that things look as if they stood under that sky.
 import {
   BackSide,
   Color,
+  LinearFilter,
+  LoadingManager,
   Mesh,
-  MeshBasicMaterial,
-  PlaneGeometry,
   PMREMGenerator,
+  RepeatWrapping,
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  SRGBColorSpace,
   type Texture,
+  TextureLoader,
   Vector3,
   type WebGLRenderer,
 } from "three";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 
-/** Where the sun is: a dry afternoon in the south of India. */
-export const SUN = new Vector3(-0.52, 0.42, 0.74).normalize();
-export const HORIZON = new Color(0xc9d8e2);
-const ZENITH = new Color(0x2f6fb4);
+/** How high the sun is in the photograph, and which way, rad. */
+const PHOTO_SUN = { height: 0.836, bearing: 2.5437 };
+/** Which way the sun is in the game, measured from straight ahead at the start. */
+const BEARING = -1.95;
+export const SUN = new Vector3(
+  Math.cos(PHOTO_SUN.height) * Math.cos(BEARING),
+  Math.cos(PHOTO_SUN.height) * Math.sin(BEARING),
+  Math.sin(PHOTO_SUN.height),
+);
+/** How bright the sun is, in the units of the photograph. */
+export const SUNLIGHT = { color: new Color(1, 0.955, 0.86), strength: 4.4 };
+/** The light from the rest of the sky, and what the ground throws back. */
+export const SKYLIGHT = [
+  new Color(0.64, 0.72, 1),
+  new Color(0.26, 0.24, 0.21),
+  2.3,
+] as const;
+export const HORIZON = new Color(0.52, 0.565, 0.66);
+const ZENITH = new Color(0.07, 0.13, 0.32);
+/** The same as RANGE in tools/shrink-materials.py. */
+const RANGE = 6;
 
-// Clouds are layers of smooth noise on a flat sheet high above the ground. Only
-// what is above a threshold shows, and the side towards the sun is brighter.
-const FRAGMENT = `
+const VERTEX = `
   varying vec3 vWay;
+  void main() {
+    vWay = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+
+/** Where to look in a photograph that goes all the way round. */
+const PLACE = `
+  varying vec3 vWay;
+  uniform sampler2D photo;
+  const float TURN = ${(BEARING - PHOTO_SUN.bearing).toFixed(4)};
+  float around(vec3 way) { return fract((TURN - atan(way.y, way.x)) / 6.283185); }`;
+
+const SEEN = `
+  ${PLACE}
   uniform vec3 sun, horizon, zenith;
-  uniform float time, clouds;
-  float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
-               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-  }
-  float layers(vec2 p) {
-    float sum = 0.0, size = 0.5;
-    for (int i = 0; i < 5; i++) {
-      sum += size * noise(p);
-      p = mat2(1.6, 1.2, -1.2, 1.6) * p;
-      size *= 0.5;
-    }
-    return sum;
-  }
+  uniform float hasPhoto;
   void main() {
     vec3 way = normalize(vWay);
     float up = max(way.z, 0.0);
     vec3 colour = mix(horizon, zenith, pow(up, 0.55));
-    float towards = max(dot(way, sun), 0.0);
-    colour += vec3(1.0, 0.86, 0.62) * (0.22 * pow(towards, 6.0) + 0.5 * pow(towards, 90.0));
-    if (clouds > 0.5 && way.z > 0.02) {
-      vec2 at = way.xy / (way.z + 0.12) * 1.5 + time * vec2(0.006, 0.003);
-      float thick = smoothstep(0.5, 0.78, layers(at));
-      float lit = layers(at + sun.xy * 0.18);
-      vec3 cloud = mix(vec3(1.0, 0.99, 0.96), vec3(0.66, 0.71, 0.78), smoothstep(0.35, 0.85, lit));
-      colour = mix(colour, cloud, thick * smoothstep(0.02, 0.2, way.z) * 0.92);
-      colour += vec3(1.0, 0.9, 0.7) * pow(towards, 24.0) * 0.25 * (1.0 - thick);
+    if (hasPhoto > 0.5) {
+      vec3 light = texture2D(photo, vec2(around(way), asin(up) / 1.570796)).rgb * ${RANGE.toFixed(1)};
+      // Haze hides the line where the photograph ends.
+      colour = mix(horizon, light, smoothstep(0.0, 0.09, way.z));
     }
-    colour += vec3(1.0, 0.93, 0.78) * smoothstep(0.9993, 0.9997, towards) * 4.0;
+    // A photograph can't hold how bright the sun is.
+    colour += vec3(30.0, 27.0, 21.0) * smoothstep(0.99988, 0.99996, dot(way, sun));
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 
+const LIT = `
+  ${PLACE}
+  void main() {
+    vec3 way = normalize(vWay);
+    gl_FragColor = vec4(texture2D(photo, vec2(around(way), asin(way.z) / 3.141593 + 0.5)).rgb, 1.0);
+  }`;
+
 export class Sky {
   readonly dome: Mesh<SphereGeometry, ShaderMaterial>;
+  #light: Texture | undefined;
 
   constructor() {
     const material = new ShaderMaterial({
@@ -74,16 +92,11 @@ export class Sky {
         sun: { value: SUN },
         horizon: { value: HORIZON },
         zenith: { value: ZENITH },
-        time: { value: 0 },
-        clouds: { value: 1 },
+        photo: { value: null },
+        hasPhoto: { value: 0 },
       },
-      vertexShader: `
-        varying vec3 vWay;
-        void main() {
-          vWay = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: FRAGMENT,
+      vertexShader: VERTEX,
+      fragmentShader: SEEN,
       side: BackSide,
       depthWrite: false,
     });
@@ -93,33 +106,41 @@ export class Sky {
     this.dome.renderOrder = -1;
   }
 
-  set hasClouds(on: boolean) {
-    this.#uniform("clouds").value = on ? 1 : 0;
+  /** Gets the photographs. Without them there is a plain blue sky. */
+  async load() {
+    const manager = new LoadingManager();
+    const [seen, light] = await Promise.all([
+      new TextureLoader(manager).loadAsync("/look/sky.webp"),
+      new HDRLoader(manager).loadAsync("/look/light.hdr"),
+    ]);
+    seen.colorSpace = SRGBColorSpace;
+    for (const photo of [seen, light]) {
+      photo.wrapS = RepeatWrapping;
+      // Smaller copies would show a seam where the photograph meets itself.
+      photo.generateMipmaps = false;
+      photo.minFilter = LinearFilter;
+      photo.magFilter = LinearFilter;
+    }
+    const { uniforms } = this.dome.material;
+    Object.assign(uniforms, { photo: { value: seen }, hasPhoto: { value: 1 } });
+    this.#light = light;
   }
 
-  /** Lets the clouds drift. */
-  move(seconds: number) {
-    this.#uniform("time").value += seconds;
-  }
-
-  #uniform(name: string): { value: number } {
-    return this.dome.material.uniforms[name] as { value: number };
-  }
-
-  /** What shiny things see when they look round: this sky over grey ground. */
-  reflection(renderer: WebGLRenderer): Texture {
+  /** What everything is lit by, apart from the sun, and what shiny things reflect. */
+  shine(renderer: WebGLRenderer): Texture {
     const scene = new Scene();
-    const ground = new Mesh(
-      new PlaneGeometry(1800, 1800),
-      new MeshBasicMaterial({ color: 0x5d5c58 }),
-    );
-    ground.position.z = -3;
-    scene.add(this.dome, ground);
+    const shape = this.dome.geometry;
+    const lit = new ShaderMaterial({
+      uniforms: { photo: { value: this.#light } },
+      vertexShader: VERTEX,
+      fragmentShader: LIT,
+      side: BackSide,
+    });
+    scene.add(new Mesh(shape, this.#light ? lit : this.dome.material));
     const maker = new PMREMGenerator(renderer);
     const { texture } = maker.fromScene(scene, 0, 0.1, 1500);
     maker.dispose();
-    ground.geometry.dispose();
-    ground.material.dispose();
+    lit.dispose();
     return texture;
   }
 }

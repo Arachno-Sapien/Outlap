@@ -276,6 +276,12 @@ export class Game {
       pitch: lean * mix(a.state.pitchMoment, b.state.pitchMoment),
       steer: mix(a.steer, b.steer),
       spin: b.spin.map((angle, i) => mix(a.spin[i] ?? angle, angle)),
+      speed: b.state.speed,
+      slide: b.state.wheels.map(
+        ({ slipRatio, slipAngle }) =>
+          Math.hypot(slipRatio, Math.tan(slipAngle)) / peakSlip(),
+      ),
+      onGrass: this.#run.wheelsOnGrass,
     };
   }
 }

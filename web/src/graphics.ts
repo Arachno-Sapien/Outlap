@@ -8,9 +8,12 @@ const KEY = "outlap.graphics";
 export function mountGraphics(
   store: Store,
   onChoose: (choice: Graphics) => void,
+  /** Whether this computer can draw everything. */
+  isStrong: () => boolean,
 ) {
   const names: Record<Graphics, string> = {
     full: "Full",
+    medium: "Medium, without camera effects",
     light: "Light, for slow computers",
   };
   const picker = make(
@@ -43,7 +46,10 @@ export function mountGraphics(
   } catch {
     // Storage is blocked, so there is nothing to go by.
   }
-  if (chosen === "light") use("light");
+  if (chosen !== null && chosen in names) use(chosen as Graphics);
+  // A phone would only get hot from the camera effects.
+  else if (matchMedia("(pointer: coarse)").matches) use("medium");
+  else use(isStrong() ? "full" : "medium");
   return {
     element: make(
       "div",
@@ -52,11 +58,11 @@ export function mountGraphics(
       picker,
       note,
     ),
-    /** Changes it without the player asking, unless they have chosen. */
-    use(choice: Graphics) {
-      if (chosen !== null || picker.value === choice) return;
-      note.textContent = "Set to light, because it was running slowly.";
-      use(choice);
+    /** Goes down a step when it runs slowly, unless the player has chosen. */
+    ease() {
+      if (chosen !== null || picker.value === "light") return;
+      use(picker.value === "full" ? "medium" : "light");
+      note.textContent = `Set to ${picker.value}, because it was running slowly.`;
     },
   };
 }
@@ -66,11 +72,16 @@ const SLOW = 40;
 /** Long enough not to mind a hitch, s. */
 const WATCH = 5;
 
+/** This many pictures in a row that take very long are enough to act on. */
+const STUCK = 5;
+
 /** Notices when the game keeps running too slowly. */
 export class Pace {
   readonly #onSlow: () => void;
   #seconds = 0;
   #frames = 0;
+  /** Pictures in a row that took very long. */
+  #stuck = 0;
 
   constructor(onSlow: () => void) {
     this.#onSlow = onSlow;
@@ -82,8 +93,16 @@ export class Pace {
 
   /** Call every frame with how long it took. */
   see(seconds: number) {
-    // A hidden tab hardly draws at all, which says nothing about the computer.
-    if (seconds > 0.25) return this.forget();
+    // Coming back to a hidden tab is one long wait, which says nothing about the
+    // computer. Several in a row do.
+    this.#stuck = seconds > 0.2 ? this.#stuck + 1 : 0;
+    if (this.#stuck > 0) {
+      this.forget();
+      if (this.#stuck < STUCK) return;
+      this.#stuck = 0;
+      this.#onSlow();
+      return;
+    }
     this.#seconds += seconds;
     this.#frames += 1;
     if (this.#seconds < WATCH) return;

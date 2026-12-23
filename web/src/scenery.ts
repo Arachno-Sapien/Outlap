@@ -1,6 +1,5 @@
 // Everything round a track that stands still.
 import {
-  BoxGeometry,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -8,25 +7,23 @@ import {
   DoubleSide,
   Float32BufferAttribute,
   Group,
-  IcosahedronGeometry,
   InstancedMesh,
   LatheGeometry,
   Matrix4,
   Mesh,
-  MeshLambertMaterial,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
   PlaneGeometry,
-  Quaternion,
   RepeatWrapping,
   Shape,
   ShapeGeometry,
   SRGBColorSpace,
   type Texture,
   Vector2,
-  Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { boardPaint, bridge, building, floodlights } from "./buildings.ts";
 import {
   bulge,
   type Circuit,
@@ -38,9 +35,21 @@ import {
   TYRE,
   toPoint,
 } from "./circuit.ts";
+import { plants } from "./plants.ts";
+import { HORIZON } from "./sky.ts";
+import {
+  canvas,
+  GRIME,
+  made,
+  OLD_TARMAC,
+  photo,
+  seeded,
+  weather,
+  wornPaint,
+} from "./surfaces.ts";
 import { isInside, type Point, type Track } from "./track.ts";
 
-const WALL_HEIGHT = 0.9;
+const WALL = { height: 0.9, thickness: 0.18 };
 
 const GROWS: Record<string, string> = {
   palms: "#5d6b3a",
@@ -54,65 +63,58 @@ const GROWS: Record<string, string> = {
   ploughed: "#98805d",
 };
 
-/** Random numbers that are the same every time, so the trees stay put. */
-function seeded(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state * 48271) % 2147483647;
-    return state / 2147483647;
-  };
+/** How far along the track each row of a ribbon is, and how far across, -1 to 1. */
+interface Lanes {
+  along: number[];
+  a: number;
+  b: number;
 }
 
-function canvas(width: number, height: number) {
-  const element = document.createElement("canvas");
-  [element.width, element.height] = [width, height];
-  const context = element.getContext("2d");
-  if (!context) throw new Error("no 2D canvas");
-  return { element, context };
-}
-
-/** Flat triangles between two lines with as many points as each other. */
+/** A sheet between two lines with as many points as each other. */
 function ribbon(
   a: Point[],
   b: Point[],
-  height: number,
+  height: number | [a: number, b: number],
   colourOf?: (index: number) => Color,
+  lanes?: Lanes,
 ): BufferGeometry {
-  const corners: number[] = [];
-  const colours: number[] = [];
-  const places: number[] = [];
+  const [high, higher] = typeof height === "number" ? [height, height] : height;
+  const [corners, colours, places, lane]: number[][] = [[], [], [], []];
   for (let i = 1; i < a.length; i++) {
-    const [p, q, r, s] = [a[i - 1], b[i - 1], a[i], b[i]] as [
-      Point,
-      Point,
-      Point,
-      Point,
-    ];
+    const row = (points: Point[], z: number, across: number, k: number) => ({
+      ...(points[k] as Point),
+      z,
+      across,
+      along: lanes?.along[k] ?? 0,
+    });
+    const [p, r] = [i - 1, i].map((k) => row(a, high, lanes?.a ?? 0, k));
+    const [q, s] = [i - 1, i].map((k) => row(b, higher, lanes?.b ?? 0, k));
+    if (!p || !q || !r || !s) continue;
     // Anticlockwise from above, or the light would come from underneath.
     const turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-    for (const { x, y } of turn > 0 ? [p, q, r, r, q, s] : [p, r, q, r, s, q]) {
-      corners.push(x, y, height);
-      places.push(x / 6, y / 6);
-      const colour = colourOf?.(i);
-      if (colour) colours.push(colour.r, colour.g, colour.b);
+    const colour = colourOf?.(i);
+    for (const { x, y, z, across, along } of turn > 0
+      ? [p, q, r, r, q, s]
+      : [p, r, q, r, s, q]) {
+      corners?.push(x, y, z);
+      places?.push(x, y);
+      lane?.push(across, along);
+      if (colour) colours?.push(colour.r, colour.g, colour.b);
     }
   }
   const shape = new BufferGeometry();
-  shape.setAttribute("position", new Float32BufferAttribute(corners, 3));
-  shape.setAttribute("uv", new Float32BufferAttribute(places, 2));
-  if (colours.length > 0) {
-    shape.setAttribute("color", new Float32BufferAttribute(colours, 3));
-  }
-  const up = corners.map((_, i) => (i % 3 === 2 ? 1 : 0));
-  shape.setAttribute("normal", new Float32BufferAttribute(up, 3));
+  const set = (name: string, values: number[] = [], size = 3) =>
+    shape.setAttribute(name, new Float32BufferAttribute(values, size));
+  set("position", corners);
+  set("uv", places, 2);
+  set("lane", lane, 2);
+  if (colours && colours.length > 0) set("color", colours);
+  shape.computeVertexNormals();
   return shape;
 }
 
 /** Seen from above, whichever way round its corners go. */
-const flat = (
-  shape: BufferGeometry,
-  material: MeshLambertMaterial | MeshStandardMaterial,
-) => {
+const flat = (shape: BufferGeometry, material: MeshStandardMaterial) => {
   material.side = DoubleSide;
   const mesh = new Mesh(shape, material);
   mesh.receiveShadow = true;
@@ -122,47 +124,18 @@ const flat = (
 function patch(
   outline: Point[],
   height: number,
-  material: MeshLambertMaterial | MeshStandardMaterial,
+  material: MeshStandardMaterial,
 ): Mesh {
   const shape = new Shape();
   outline.forEach(({ x, y }, index) => {
     if (index === 0) shape.moveTo(x, y);
     else shape.lineTo(x, y);
   });
-  const area = new ShapeGeometry(shape).translate(0, 0, height);
-  // As fine a grain as the road has.
-  const places = area.getAttribute("uv");
-  for (let i = 0; i < places.count; i++) {
-    places.setXY(i, places.getX(i) / 6, places.getY(i) / 6);
-  }
-  return flat(area, material);
-}
-
-let sharedGrain: Texture | undefined;
-/** The one grain for all of the ground, so that no track leaves its own behind. */
-function grain(): Texture {
-  sharedGrain ??= makeGrain();
-  return sharedGrain;
-}
-
-/** Fine grain for the ground, light on average. */
-function makeGrain(): Texture {
-  const { element, context } = canvas(256, 256);
-  const image = context.createImageData(256, 256);
-  const random = seeded(5);
-  for (let i = 0; i < image.data.length; i += 4) {
-    const shade = 150 + random() * 105;
-    image.data.set([shade, shade, shade, 255], i);
-  }
-  context.putImageData(image, 0, 0);
-  const texture = new CanvasTexture(element);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.anisotropy = 8;
-  return texture;
+  return flat(new ShapeGeometry(shape).translate(0, 0, height), material);
 }
 
 /** Fields, dirt and roads, painted on one big picture of the land. */
-function land(circuit: Circuit, lap: Lap): Mesh {
+function land(circuit: Circuit, lap: Lap, shaded: Point[]): Mesh {
   const { x: west, y: south, width: wide, height: high } = circuit.land;
   const scale = 2048 / wide;
   const { element, context } = canvas(2048, Math.round(high * scale));
@@ -222,79 +195,220 @@ function land(circuit: Circuit, lap: Lap): Mesh {
     context.strokeStyle = "#77736b";
     context.stroke();
   }
+  // The sky can't get in under a tree or close to a wall.
+  for (const place of shaded) {
+    const [x, y] = to(place);
+    const radius = 2.6 * scale;
+    const shade = context.createRadialGradient(x, y, 0, x, y, radius);
+    shade.addColorStop(0, "rgb(30 26 14 / 0.6)");
+    shade.addColorStop(1, "rgb(30 26 14 / 0)");
+    context.fillStyle = shade;
+    context.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  }
+  context.shadowColor = "rgb(26 22 14 / 0.8)";
+  context.shadowBlur = 2.4 * scale;
+  context.fillStyle = "rgb(60 54 42)";
+  for (const { at, size, angle } of circuit.buildings) {
+    context.save();
+    context.translate(...to(toPoint(at)));
+    context.rotate((-angle * Math.PI) / 180);
+    const [length, width] = [size[0] * scale, size[1] * scale];
+    context.fillRect(-length / 2, -width / 2, length, width);
+    context.restore();
+  }
   const texture = new CanvasTexture(element);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
+  // Everything on the ground is placed in metres.
+  texture.repeat.set(1 / wide, 1 / high);
+  texture.offset.set(-west / wide, -south / high);
 
-  const material = new MeshLambertMaterial({ map: texture });
-  const detail = grain();
-  // The picture is 30 to 75 cm a pixel, so grain is added on top close up.
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.grain = { value: detail };
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform sampler2D grain;",
-      )
-      .replace(
-        "#include <map_fragment>",
-        `#include <map_fragment>
-        vec2 place = vMapUv * vec2(${wide.toFixed(1)}, ${high.toFixed(1)});
-        float fine = texture2D(grain, place / 5.0).r * texture2D(grain, place / 37.0).r;
-        diffuseColor.rgb *= 0.62 + 0.8 * fine;`,
-      );
-  };
+  const bumps = photo("earth", "-bumps");
+  const material = weather(
+    new MeshStandardMaterial({
+      map: texture,
+      normalMap: bumps,
+      normalScale: new Vector2(0.9, 0.9),
+      roughness: 1,
+    }),
+    // The picture is 30 to 75 cm a pixel, so photographs add what is finer.
+    `#ifdef PLAIN
+      diffuseColor.rgb *= 0.55 + 0.75 * texture2D(earth, vMetres / 4.0).g / 0.19;
+    #else
+    vec3 broad = diffuseColor.rgb;
+    float patchy = blot(vMetres / 23.0) * 0.6 + blot(vMetres.yx / 5.3) * 0.4;
+    vec3 bare = texture2D(earth, vMetres / 4.0).rgb;
+    bare = mix(bare, texture2D(earth, vMetres.yx / 13.7).rgb, 0.4) / 0.19;
+    vec3 grown = mix(texture2D(grass, vMetres / 2.0).rgb, texture2D(grass, vMetres.yx / 7.3).rgb, 0.4) / 0.052;
+    float green = smoothstep(-0.03, 0.035, broad.g - 0.86 * broad.r + 0.09 * (patchy - 0.45));
+    float light = dot(broad, vec3(0.3, 0.6, 0.1));
+    diffuseColor.rgb = mix(mix(broad * bare.g / 0.95, light * bare, 0.45), mix(broad * grown.g / 0.85, light * grown, 0.3), green);
+    diffuseColor.rgb *= 0.72 + 0.56 * patchy;
+    #endif`,
+    { earth: photo("earth"), grass: photo("grass") },
+  );
   const shape = new PlaneGeometry(wide, high).translate(
     west + wide / 2,
     south + high / 2,
     -0.03,
   );
+  const places2 = shape.getAttribute("uv");
+  const at = shape.getAttribute("position");
+  for (let i = 0; i < at.count; i++) places2.setXY(i, at.getX(i), at.getY(i));
   const mesh = new Mesh(shape, material);
   mesh.receiveShadow = true;
   return mesh;
 }
+
+/** Metres of track that one picture of its marks covers, before it repeats. */
+const MARKED = 96;
+
+/**
+ * What years of racing leave on a track, seen from above with the left edge on the
+ * left: rubber in red, newer patches in green, joints and cracks in blue.
+ */
+function makeMarks(): Texture {
+  const [wide, high] = [512, 2048];
+  const { element, context } = canvas(wide, high);
+  const random = seeded(61);
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, wide, high);
+  context.globalCompositeOperation = "lighter";
+  /** Drawn again above and below, so that the picture has no ends. */
+  const again = (draw: () => void) => {
+    for (const shift of [-high, 0, high]) {
+      context.save();
+      context.translate(0, shift);
+      draw();
+      context.restore();
+    }
+  };
+  // Most cars take the same line, which gets darker in two broad bands.
+  for (const [middle, width, strength] of [
+    [0.5, 0.36, 0.34],
+    [0.42, 0.08, 0.3],
+    [0.58, 0.08, 0.3],
+  ] as [number, number, number][]) {
+    const [left, right] = [(middle - width) * wide, (middle + width) * wide];
+    const band = context.createLinearGradient(left, 0, right, 0);
+    band.addColorStop(0, "rgb(255 0 0 / 0)");
+    band.addColorStop(0.5, `rgb(255 0 0 / ${strength})`);
+    band.addColorStop(1, "rgb(255 0 0 / 0)");
+    context.fillStyle = band;
+    context.fillRect(left, 0, right - left, high);
+  }
+  for (let i = 0; i < 90; i++) {
+    // Left by one wheel or by two, a car's width apart.
+    const x = (0.5 + (random() + random() + random() - 1.5) * 0.55) * wide;
+    const [y, long] = [random() * high, 60 + random() * 620];
+    const drift = (random() - 0.5) * 50;
+    const strength = 0.1 + random() * 0.32;
+    const pair = random() < 0.6 ? [0, 0.1 * wide] : [0];
+    again(() => {
+      for (const side of pair) {
+        const fade = context.createLinearGradient(0, y, 0, y + long);
+        fade.addColorStop(0, "rgb(255 0 0 / 0)");
+        fade.addColorStop(0.2, `rgb(255 0 0 / ${strength})`);
+        fade.addColorStop(1, "rgb(255 0 0 / 0)");
+        context.strokeStyle = fade;
+        context.lineWidth = 3 + (i % 5);
+        context.beginPath();
+        context.moveTo(x + side, y);
+        context.quadraticCurveTo(
+          x + side,
+          y + long / 2,
+          x + side + drift,
+          y + long,
+        );
+        context.stroke();
+      }
+    });
+  }
+  for (let i = 0; i < 7; i++) {
+    const [x, y] = [random() * 0.8 * wide, random() * high];
+    const [across, long] = [
+      (0.12 + random() * 0.2) * wide,
+      60 + random() * 190,
+    ];
+    again(() => {
+      context.fillStyle = `rgb(0 ${110 + random() * 120} 0)`;
+      context.fillRect(x, y, across, long);
+      context.strokeStyle = "rgb(0 0 255 / 0.8)";
+      context.lineWidth = 2;
+      context.strokeRect(x, y, across, long);
+    });
+  }
+  // The joints between the strips that a paver lays.
+  context.strokeStyle = "rgb(0 0 255 / 0.55)";
+  context.lineWidth = 1.4;
+  for (const x of [0.27, 0.51, 0.74]) {
+    context.beginPath();
+    for (let y = 0; y <= high; y += 16) {
+      context.lineTo(x * wide + 1.6 * Math.sin((y / high) * 6.2832 * 9), y);
+    }
+    context.stroke();
+  }
+  // Cracks wander across, and have been filled with tar.
+  for (let i = 0; i < 9; i++) {
+    const start = { x: random() * wide, y: random() * high };
+    const steps = Array.from({ length: 10 + Math.floor(random() * 16) }, () => [
+      14 + random() * 10,
+      (random() - 0.5) * 26,
+    ]);
+    again(() => {
+      context.strokeStyle = "rgb(0 0 255 / 0.75)";
+      context.lineWidth = 1.7;
+      context.beginPath();
+      let { x, y } = start;
+      context.moveTo(x, y);
+      for (const [dx = 0, dy = 0] of steps) {
+        x += i % 2 ? dx : dy * 0.5;
+        y += i % 2 ? dy : dx * 1.4;
+        context.lineTo(x, y);
+      }
+      context.stroke();
+    });
+  }
+  const texture = new CanvasTexture(element);
+  texture.wrapT = RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+const RACED_ON = `${OLD_TARMAC}
+  vec3 mark = texture2D(marks, vec2(0.5 - 0.5 * vLane.x, vLane.y / ${MARKED.toFixed(1)})).rgb;
+  float rubber = min(mark.r * (0.55 + 0.9 * blot(vec2(vLane.y / 131.0, 0.3))), 1.0);
+  diffuseColor.rgb *= 1.0 - 0.66 * rubber;
+  diffuseColor.rgb *= 1.0 - 0.34 * mark.g;
+  diffuseColor.rgb *= 1.0 - 0.6 * mark.b;
+  worn -= 0.24 * rubber + 0.1 * mark.g + 0.25 * mark.b;
+  // Dust that cars throw to the sides and nobody drives away again.
+  float dusty = smoothstep(0.7, 1.08, abs(vLane.x) + 0.34 * (blot(vMetres / 6.1) - 0.45));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.215, 0.15), 0.5 * dusty);
+  worn += 0.2 * dusty;`;
+
+/** Painted and driven on, with tyre marks across it. */
+const SCUFFED = `
+  float scuffs = blot(vMetres / 3.7) * blot(vMetres.yx / 11.0);
+  diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.12, 0.6, scuffs);
+  diffuseColor.rgb *= 0.74 + 0.46 * blot(vMetres / 29.0);`;
 
 /** The road, what is painted on it and what lies beside it. */
 function road(circuit: Circuit, lap: Lap): Object3D[] {
   const places = lap.steps(0, lap.length, 2);
   const edge = (side: "left" | "right", out: number) =>
     places.map((at) => lap.beside(at, side, out));
-  const texture = grain();
-  const tarmac = new MeshStandardMaterial({
-    color: 0x8b8a88,
-    map: texture,
-    roughness: 0.78,
-    side: DoubleSide,
-  });
+  const tarmac = (color: number) => made("tarmac", color, 0.7);
   const surface = new Mesh(
-    ribbon(edge("left", 0.1), edge("right", 0.1), 0.012),
-    tarmac,
+    ribbon(edge("left", 0.1), edge("right", 0.1), 0.012, undefined, {
+      along: places,
+      a: 1,
+      b: -1,
+    }),
+    weather(tarmac(0x6d6a63), RACED_ON, { marks: makeMarks() }),
   );
   surface.name = "road";
   surface.receiveShadow = true;
-
-  // Rubber that cars leave behind, darkest in the middle.
-  const middle = places.map((at) => lap.at(at));
-  const smear = (["left", "right"] as const).map((side) => {
-    const shape = ribbon(middle, edge(side, -1.6), 0.016);
-    const at = shape.getAttribute("position");
-    const shades = Array.from({ length: at.count }, (_, i) => {
-      const place = middle[Math.floor(i / 6)];
-      const next = middle[Math.floor(i / 6) + 1];
-      const off = Math.min(
-        ...[place, next].map((point) =>
-          point ? Math.hypot(at.getX(i) - point.x, at.getY(i) - point.y) : 9,
-        ),
-      );
-      return [0.02, 0.02, 0.02, off < 1 ? 0.3 : 0];
-    });
-    shape.setAttribute("color", new Float32BufferAttribute(shades.flat(), 4));
-    return shape;
-  });
-  const rubber = flat(
-    mergeGeometries(smear),
-    new MeshLambertMaterial({ vertexColors: true, transparent: true }),
-  );
 
   const concrete = circuit.runoffs.map((runoff) => {
     const { inner, outer } = strip(lap, runoff, bulge(runoff[3]));
@@ -308,7 +422,17 @@ function road(circuit: Circuit, lap: Lap): Object3D[] {
     const along = lap.steps(from, to, 1.2);
     const line = (out: number) => along.map((at) => lap.beside(at, side, out));
     const stripes = (index: number) => (index % 2 ? dark : pale);
-    return [ribbon(line(0.05), line(KERB), 0.03, stripes)];
+    // Up a gentle ramp from the road, and down a steep one to the grass.
+    const steps: Point2[] = [
+      [0.02, 0.012],
+      [0.3, 0.028],
+      [KERB - 0.12, 0.04],
+      [KERB, -0.03],
+    ];
+    return steps.slice(1).map(([out, high], i) => {
+      const [before, low] = steps[i] as Point2;
+      return ribbon(line(before), line(out), [low, high], stripes);
+    });
   });
 
   const paint: BufferGeometry[] = [];
@@ -348,14 +472,14 @@ function road(circuit: Circuit, lap: Lap): Object3D[] {
   }
   const layers = [
     ...circuit.old.map((corners) =>
-      patch(corners.map(toPoint), 0, tarmac.clone()),
+      patch(corners.map(toPoint), 0, weather(tarmac(0x84817b), OLD_TARMAC)),
     ),
     ...(circuit.pits
       ? [
           patch(
             pitLane(circuit, lap),
             0.003,
-            new MeshLambertMaterial({ color: 0x67655f }),
+            weather(tarmac(0x6e6b63), OLD_TARMAC),
           ),
         ]
       : []),
@@ -363,239 +487,36 @@ function road(circuit: Circuit, lap: Lap): Object3D[] {
       ? [
           flat(
             mergeGeometries(concrete),
-            new MeshLambertMaterial({ color: 0xcfc9b8 }),
+            weather(made("concrete", 0xb7b0a0, 0.8), SCUFFED),
           ),
         ]
       : []),
     surface,
-    rubber,
     flat(
       mergeGeometries(kerbs),
-      new MeshLambertMaterial({ vertexColors: true }),
+      weather(
+        made("concrete", 0xffffff, 0.8, { vertexColors: true, roughness: 0.7 }),
+        SCUFFED,
+      ),
     ),
-    flat(mergeGeometries(paint), new MeshLambertMaterial({ color: 0xf3f1ea })),
+    flat(mergeGeometries(paint), wornPaint()),
   ];
   // They lie within millimetres of each other, which is too close to tell apart
   // from far away, so each is told to win over the ones before it.
   layers.forEach((layer, index) => {
-    const material = layer.material as MeshLambertMaterial;
+    const material = layer.material as MeshStandardMaterial;
     material.polygonOffset = true;
     material.polygonOffsetFactor = material.polygonOffsetUnits =
       -(index + 1) / 2;
   });
   return layers;
 }
+type Point2 = [x: number, y: number];
 
-/** A block with a pitched roof, standing on the ground. */
-function building({
-  at,
-  size,
-  angle,
-  roof,
-  wall,
-}: Circuit["buildings"][number]) {
-  const [length, width, height] = size;
-  const block = new Mesh(
-    new BoxGeometry(length, width, height * 0.82).translate(
-      0,
-      0,
-      height * 0.41,
-    ),
-    new MeshLambertMaterial({ color: wall }),
-  );
-  const [x, y, low] = [length / 2 + 0.5, width / 2 + 0.7, height * 0.8];
-  const top = new BufferGeometry();
-  const [a, b, c, d, e, f] = [
-    [-x, -y, low],
-    [x, -y, low],
-    [x, y, low],
-    [-x, y, low],
-    [-x, 0, height],
-    [x, 0, height],
-  ] as [number[], number[], number[], number[], number[], number[]];
-  const faces = [a, b, f, a, f, e, c, d, e, c, e, f, b, c, f, d, a, e];
-  top.setAttribute("position", new Float32BufferAttribute(faces.flat(), 3));
-  top.computeVertexNormals();
-  const cover = new Mesh(
-    top,
-    new MeshLambertMaterial({ color: roof, side: DoubleSide }),
-  );
-  const group = new Group();
-  group.add(block, cover);
-  if (length > 30) {
-    // Openings along both sides, so a long wall doesn't look like a box.
-    const count = Math.floor(length / 6);
-    const doors = Array.from({ length: count }, (_, i) =>
-      new BoxGeometry(4.2, width + 0.1, height * 0.55).translate(
-        (i - (count - 1) / 2) * 6,
-        0,
-        height * 0.28,
-      ),
-    );
-    group.add(
-      new Mesh(
-        mergeGeometries(doors),
-        new MeshLambertMaterial({ color: 0x2e3134 }),
-      ),
-    );
-  }
-  group.position.set(at[0], at[1], 0);
-  group.rotation.z = (angle * Math.PI) / 180;
-  for (const part of group.children)
-    part.castShadow = part.receiveShadow = true;
-  return group;
-}
-
-/** The footbridge over the start of the lap. */
-function bridge({
-  from,
-  to,
-  width,
-  clearance,
-}: NonNullable<Circuit["bridge"]>): Mesh {
-  const length = Math.hypot(to[0] - from[0], to[1] - from[1]) + 4;
-  const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
-  const parts = [
-    new BoxGeometry(length, width, 0.35).translate(0, 0, clearance),
-    ...[1, -1].flatMap((side) => [
-      new BoxGeometry(length, 0.08, 1.1).translate(
-        0,
-        (side * width) / 2,
-        clearance + 0.7,
-      ),
-      new BoxGeometry(length, 0.12, 0.9).translate(
-        0,
-        (side * width) / 2,
-        clearance - 0.4,
-      ),
-      ...[1, -1].map((end) =>
-        new BoxGeometry(0.4, 0.4, clearance).translate(
-          end * (length / 2 - 0.6),
-          (side * width) / 2.4,
-          clearance / 2,
-        ),
-      ),
-    ]),
-  ];
-  const mesh = new Mesh(
-    mergeGeometries(parts),
-    new MeshLambertMaterial({ color: 0xd4d6d8 }),
-  );
-  mesh.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 0);
-  mesh.rotation.z = angle;
-  mesh.castShadow = true;
-  return mesh;
-}
-
-/** Tall poles, each with a frame of lamps at the top. */
-function floodlights(places: Circuit["masts"]): Mesh {
-  const mast = mergeGeometries([
-    new CylinderGeometry(0.09, 0.2, 14, 6).rotateX(Math.PI / 2),
-    ...[5.6, 6.3, 7].flatMap((z) => [
-      new BoxGeometry(2.6, 0.08, 0.08).translate(0, 0, z),
-      ...[-1.1, -0.37, 0.37, 1.1].map((x) =>
-        new BoxGeometry(0.42, 0.3, 0.42).translate(x, 0, z),
-      ),
-    ]),
-  ]).translate(0, 0, 7);
-  const mesh = new Mesh(
-    mergeGeometries(
-      places.map(([x, y], index) =>
-        mast.clone().rotateZ(index).translate(x, y, 0),
-      ),
-    ),
-    new MeshLambertMaterial({ color: 0x8b9299 }),
-  );
-  mesh.castShadow = true;
-  return mesh;
-}
-
-/** Many copies of one plant, each turned and sized a little differently. */
-function plants(
-  shape: BufferGeometry,
-  places: Point[],
-  random: () => number,
-): InstancedMesh {
-  const mesh = new InstancedMesh(
-    shape,
-    new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }),
-    places.length,
-  );
-  const up = new Vector3(0, 0, 1);
-  places.forEach(({ x, y }, index) => {
-    const size = 0.75 + random() * 0.55;
-    const turn = new Quaternion().setFromAxisAngle(up, random() * 6.28);
-    mesh.setMatrixAt(
-      index,
-      new Matrix4().compose(
-        new Vector3(x, y, 0),
-        turn,
-        new Vector3(size, size, size),
-      ),
-    );
-  });
-  mesh.castShadow = true;
-  return mesh;
-}
-
-function painted(shape: BufferGeometry, colour: number): BufferGeometry {
-  const plain = shape.index ? shape.toNonIndexed() : shape;
-  const { r, g, b } = new Color(colour);
-  const count = plain.getAttribute("position").count;
-  const colours = Array.from({ length: count }, (_, i) => {
-    // A little darker underneath.
-    const shade = 0.82 + 0.18 * ((i * 7) % 5) * 0.25;
-    return [r * shade, g * shade, b * shade];
-  });
-  plain.setAttribute("color", new Float32BufferAttribute(colours.flat(), 3));
-  plain.deleteAttribute("uv");
-  return plain;
-}
-
-function palm(): BufferGeometry {
-  const trunk = painted(
-    new CylinderGeometry(0.13, 0.22, 7, 5)
-      .rotateX(Math.PI / 2)
-      .translate(0, 0, 3.5),
-    0x7a6a52,
-  );
-  const leaves = Array.from({ length: 9 }, (_, i) => {
-    // Each leaf goes out and then droops.
-    const leaf = new BufferGeometry();
-    const at = [0, 0, 7, 1.5, 0.45, 7.7, 1.5, -0.45, 7.7, 3.2, 0, 6.4];
-    const order = [0, 1, 2, 1, 3, 2].flatMap((k) => at.slice(3 * k, 3 * k + 3));
-    leaf.setAttribute("position", new Float32BufferAttribute(order, 3));
-    leaf.computeVertexNormals();
-    return painted(leaf.rotateZ((i / 9) * 6.28), i % 2 ? 0x55702f : 0x46602a);
-  });
-  return mergeGeometries([trunk, ...leaves]);
-}
-
-function tree(): BufferGeometry {
-  return mergeGeometries([
-    painted(
-      new CylinderGeometry(0.15, 0.25, 2, 5)
-        .rotateX(Math.PI / 2)
-        .translate(0, 0, 1),
-      0x66543f,
-    ),
-    painted(
-      new IcosahedronGeometry(1.9, 1).scale(1, 1, 0.8).translate(0, 0, 3.1),
-      0x4a5c2c,
-    ),
-    painted(new IcosahedronGeometry(1.2, 1).translate(1.1, 0.4, 2.6), 0x55682f),
-  ]);
-}
-
-const bush = () =>
-  painted(
-    new IcosahedronGeometry(0.8, 0).scale(1, 1, 0.75).translate(0, 0, 0.45),
-    0x5d6a35,
-  );
-
-function greenery(circuit: Circuit, lap: Lap): Object3D[] {
+/** Where everything grows. */
+function greenery(circuit: Circuit, lap: Lap) {
   const random = seeded(23);
-  const middle = lap.steps(0, lap.length, 12).map((at) => lap.at(at));
+  const middle = lap.steps(0, lap.length, 4).map((at) => lap.at(at));
   const blocks = circuit.buildings.map(({ at, size }) => ({
     at: toPoint(at),
     reach: size[0] / 2 + 4,
@@ -611,7 +532,7 @@ function greenery(circuit: Circuit, lap: Lap): Object3D[] {
     circuit.roads.every(({ line }) =>
       line.every(([x, y]) => Math.hypot(x - point.x, y - point.y) > 9),
     );
-  const [palms, trees, bushes]: Point[][] = [[], [], []];
+  const [palms, trees, bushes, tufts]: Point[][] = [[], [], [], []];
   for (const [grows, corners] of circuit.fields) {
     const outline = corners.map(toPoint);
     const [xs, ys] = [outline.map(({ x }) => x), outline.map(({ y }) => y)];
@@ -639,11 +560,45 @@ function greenery(circuit: Circuit, lap: Lap): Object3D[] {
     if (isFree(place, clear - 2))
       (random() < 0.5 ? trees : bushes)?.push(place);
   }
-  return [
-    plants(palm(), palms ?? [], random),
-    plants(tree(), trees ?? [], random),
-    plants(bush(), bushes ?? [], random),
-  ];
+  // Grass that nobody mows, thickest along the edge of the track.
+  const isPaved = (at: number, side: "left" | "right", out: number) =>
+    circuit.runoffs.some(([from, to, where, width]) => {
+      const share = (at - from) / (to - from);
+      if (where !== side || share < 0 || share > 1) return false;
+      return out < bulge(width)(share) + 0.2;
+    }) ||
+    circuit.kerbs.some(
+      ([from, to, where]) =>
+        where === side && at > from && at < to && out < KERB + 0.1,
+    ) ||
+    (side === "left" &&
+      circuit.pits !== undefined &&
+      (at > circuit.pits[0] || at < circuit.pits[1]));
+  for (const at of lap.steps(0, lap.length, 0.5)) {
+    for (const side of ["left", "right"] as const) {
+      for (let i = 0; i < 4; i++) {
+        const out = 0.12 + 7 * random() ** 2.2;
+        // It grows in clumps.
+        if (random() < 0.35 + 0.35 * Math.sin(at / 5.7 + out)) continue;
+        const place = lap.beside(at + random() * 0.5, side, out);
+        if (isPaved(at, side, out)) continue;
+        const isOnRoad = middle.some(
+          ({ x, y, left, right }) =>
+            Math.hypot(x - place.x, y - place.y) < Math.min(left, right) - 0.1,
+        );
+        if (!isOnRoad) tufts?.push(place);
+      }
+    }
+  }
+  return {
+    shaded: [...(trees ?? []), ...(palms ?? [])],
+    grown: [
+      ...plants("palm", palms ?? [], random),
+      ...plants("tree", trees ?? [], random),
+      ...plants("bush", bushes ?? [], random),
+      ...plants("grass", tufts ?? [], random),
+    ],
+  };
 }
 
 /** A circuit's land, road and buildings, in the axes of its track. */
@@ -652,14 +607,15 @@ export function makeCircuit(track: Track): Group {
   const group = new Group();
   if (!circuit || !origin) return group;
   const lap = new Lap(circuit);
+  const { shaded, grown } = greenery(circuit, lap);
   group.add(
-    land(circuit, lap),
+    land(circuit, lap, shaded),
     ...road(circuit, lap),
     ...circuit.buildings.map(building),
     ...(circuit.bridge ? [bridge(circuit.bridge)] : []),
     ...(circuit.masts.length > 0 ? [floodlights(circuit.masts)] : []),
     ...(circuit.tyres.length > 0 ? [tyreWalls(circuit, lap)] : []),
-    ...greenery(circuit, lap),
+    ...grown,
   );
   // The circuit is measured from its own origin, and the car starts at 0, 0.
   const [sin, cos] = [Math.sin(origin.heading), Math.cos(origin.heading)];
@@ -675,79 +631,157 @@ export function makeCircuit(track: Track): Group {
 /** Low walls the car can't get through, with a wire fence on the tall ones. */
 export function makeBarriers(track: Track): Group {
   const group = new Group();
-  const corners: number[] = [];
-  const colours: number[] = [];
-  const wire: number[] = [];
-  const places: number[] = [];
+  const [corners, colours, places]: number[][] = [[], [], []];
+  const [wire, holes]: number[][] = [[], []];
   const posts: Point[] = [];
+  const boards: BufferGeometry[][] = [[], [], []];
   const [grey, white, red] = [
-    new Color(0xc9c7bf),
-    new Color(0xf1efe8),
-    new Color(0xb3202c),
+    new Color(0xb5b2a8),
+    new Color(0xeeece4),
+    new Color(0xa51d29),
   ];
-  const upright = (
-    a: Point,
-    b: Point,
-    low: number,
-    high: number,
-    into: number[],
-  ) => {
-    for (const [p, z] of [
-      [a, low],
-      [b, low],
-      [b, high],
-      [a, low],
-      [b, high],
-      [a, high],
-    ] as [Point, number][]) {
-      into.push(p.x, p.y, z);
+  type Corner = [point: Point, z: number, along: number];
+  const side = (a: Corner, b: Corner, c: Corner, d: Corner, colour: Color) => {
+    for (const [{ x, y }, z, along] of [a, b, c, a, c, d]) {
+      corners?.push(x, y, z);
+      places?.push(along, z);
+      colours?.push(colour.r, colour.g, colour.b);
     }
   };
-  const { circuit } = track;
+  const { circuit, origin } = track;
+  /** A garage can stand on the line, and has walls of its own. */
+  const isIndoors = ({ x, y }: Point) => {
+    if (!circuit || !origin) return false;
+    const [sin, cos] = [Math.sin(origin.heading), Math.cos(origin.heading)];
+    const [east, north] = [
+      origin.x + x * cos - y * sin,
+      origin.y + x * sin + y * cos,
+    ];
+    return circuit.buildings.some(({ at, size, angle }) => {
+      const turn = (-angle * Math.PI) / 180;
+      const [dx, dy] = [east - at[0], north - at[1]];
+      const along = dx * Math.cos(turn) - dy * Math.sin(turn);
+      const across = dx * Math.sin(turn) + dy * Math.cos(turn);
+      return Math.abs(along) < size[0] / 2 && Math.abs(across) < size[1] / 2;
+    });
+  };
   const fences = circuit?.barriers ? 2 : circuit?.fence ? 1 : 0;
+  const band = WALL.height * 0.72;
   (track.barriers ?? []).forEach((line, index) => {
     let along = 0;
     line.slice(1).forEach((b, i) => {
       const a = line[i] as Point;
       const length = Math.hypot(b.x - a.x, b.y - a.y);
       const pieces = Math.max(1, Math.round(length / 4));
+      const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length];
+      const off = WALL.thickness / 2;
       for (let k = 0; k < pieces; k++) {
-        const at = (share: number) => ({
-          x: a.x + (b.x - a.x) * share,
-          y: a.y + (b.y - a.y) * share,
+        // The blocks don't quite touch, which leaves a dark line in between.
+        const gap = 0.012 / (length / pieces);
+        const at = (share: number, out: number) => ({
+          x: a.x + (b.x - a.x) * share - dy * out,
+          y: a.y + (b.y - a.y) * share + dx * out,
         });
-        const [from, to] = [at(k / pieces), at((k + 1) / pieces)];
-        const band = Math.floor(along / 4) % 2 ? red : white;
-        upright(from, to, 0, WALL_HEIGHT * 0.72, corners);
-        upright(from, to, WALL_HEIGHT * 0.72, WALL_HEIGHT, corners);
-        for (const colour of [grey, band]) {
-          for (let c = 0; c < 6; c++)
-            colours.push(colour.r, colour.g, colour.b);
+        const [from, to] = [(k + gap) / pieces, (k + 1 - gap) / pieces];
+        const [start, end] = [along, along + length / pieces];
+        along = end;
+        if (isIndoors(at((k + 0.5) / pieces, 0))) continue;
+        const paint = Math.floor(start / 4) % 2 ? red : white;
+        for (const out of [off, -off]) {
+          const [p, q] = [at(from, out), at(to, out)];
+          const [first, last, u, w] =
+            out > 0 ? [q, p, end, start] : [p, q, start, end];
+          side(
+            [first, 0, u],
+            [last, 0, w],
+            [last, band, w],
+            [first, band, u],
+            grey,
+          );
+          side(
+            [first, band, u],
+            [last, band, w],
+            [last, WALL.height, w],
+            [first, WALL.height, u],
+            paint,
+          );
+        }
+        const top = (share: number, out: number, u: number): Corner => [
+          at(share, out),
+          WALL.height,
+          u,
+        ];
+        side(
+          top(from, -off, start),
+          top(to, -off, end),
+          top(to, off, end),
+          top(from, off, start),
+          paint,
+        );
+        for (const share of [from, to]) {
+          const [p, q] = [at(share, -off), at(share, off)];
+          side([p, 0, 0], [q, 0, 0.2], [q, band, 0.2], [p, band, 0], grey);
         }
         // The ones that go all the way round also keep people out.
         if (index < fences) {
-          upright(from, to, WALL_HEIGHT, 2.6, wire);
-          const [u, w] = [along / 0.9, (along + length / pieces) / 0.9];
-          places.push(u, 0, w, 0, w, 2, u, 0, w, 2, u, 2);
-          posts.push(from);
+          const [p, q] = [at(k / pieces, 0), at((k + 1) / pieces, 0)];
+          for (const [point, z, u] of [
+            [p, 0, start],
+            [q, 0, end],
+            [q, 1, end],
+            [p, 0, start],
+            [q, 1, end],
+            [p, 1, start],
+          ] as Corner[]) {
+            wire?.push(point.x, point.y, z ? 2.6 : WALL.height);
+            holes?.push(u / 0.9, z * 2);
+          }
+          posts.push(p);
+          const place = Math.floor(start / 4);
+          if (place % 13 === 6) {
+            for (const turn of [0, Math.PI]) {
+              const middle = at((k + 0.5) / pieces, 0);
+              boards[Math.floor(place / 13) % 3]?.push(
+                new PlaneGeometry(BOARD.width, BOARD.height)
+                  .rotateX(Math.PI / 2)
+                  .translate(0, -0.05, 0)
+                  .rotateZ(Math.atan2(dy, dx) + turn)
+                  .translate(middle.x, middle.y, WALL.height + 0.55),
+              );
+            }
+          }
         }
-        along += length / pieces;
       }
     });
   });
   const shape = new BufferGeometry();
-  shape.setAttribute("position", new Float32BufferAttribute(corners, 3));
-  shape.setAttribute("color", new Float32BufferAttribute(colours, 3));
+  const set = (name: string, values: number[] = [], size = 3) =>
+    shape.setAttribute(name, new Float32BufferAttribute(values, size));
+  set("position", corners);
+  set("color", colours);
+  set("uv", places, 2);
   shape.computeVertexNormals();
   const wall = new Mesh(
     shape,
-    new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }),
+    weather(
+      made("concrete", 0xffffff, 0.9, { vertexColors: true, side: DoubleSide }),
+      GRIME,
+    ),
   );
   wall.castShadow = wall.receiveShadow = true;
   group.add(wall);
-  if (posts.length > 0) group.add(...fence(wire, places, posts));
+  boards.forEach((signs, index) => {
+    if (signs.length === 0) return;
+    const paint = boardPaint(index, BOARD.width / BOARD.height);
+    const sign = new Mesh(mergeGeometries(signs), paint);
+    sign.castShadow = sign.receiveShadow = true;
+    group.add(sign);
+  });
+  if (posts.length > 0) group.add(...fence(wire ?? [], holes ?? [], posts));
   return group;
 }
+/** The signs that hang on the fence, m. */
+const BOARD = { width: 3.8, height: 0.85 };
 
 /** Old tyres in stacks of three, painted a few stacks at a time. */
 function tyreWalls({ tyres, paint }: Circuit, lap: Lap): InstancedMesh {
@@ -771,11 +805,11 @@ function tyreWalls({ tyres, paint }: Circuit, lap: Lap): InstancedMesh {
   ]);
   const stack = new LatheGeometry(
     [...outline, new Vector2(TYRE * 0.82, 0.72), new Vector2(0.14, 0.72)],
-    8,
+    14,
   ).rotateX(Math.PI / 2);
   const mesh = new InstancedMesh(
     stack,
-    new MeshLambertMaterial({ side: DoubleSide }),
+    new MeshStandardMaterial({ side: DoubleSide, roughness: 0.75 }),
     places.length,
   );
   const colours = paint.tyres.map((name) => new Color(name));
@@ -813,8 +847,9 @@ function fence(
   shape.computeVertexNormals();
   const wire = new Mesh(
     shape,
-    new MeshLambertMaterial({
+    new MeshStandardMaterial({
       map: pattern,
+      roughness: 0.6,
       transparent: true,
       opacity: 0.32,
       depthWrite: false,
@@ -825,7 +860,7 @@ function fence(
     new CylinderGeometry(0.035, 0.035, 2.7, 5)
       .rotateX(Math.PI / 2)
       .translate(0, 0, 1.35),
-    new MeshLambertMaterial({ color: 0x9aa0a4 }),
+    new MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.5 }),
     posts.length,
   );
   posts.forEach(({ x, y }, index) => {
@@ -834,40 +869,63 @@ function fence(
   return [wire, poles];
 }
 
-/** Hills on the horizon. Kari looks out at the Western Ghats. */
+/**
+ * Three rows of hills on the horizon, each paler than the one in front of it, and a
+ * line of trees before them. Kari looks out at the Western Ghats.
+ */
 export function makeHills(): Mesh {
-  const [corners, count]: [number[], number] = [[], 160];
-  const height = (i: number) => {
-    const angle = (i / count) * 2 * Math.PI;
-    const rough =
-      Math.sin(angle * 3 + 1) +
-      0.6 * Math.sin(angle * 7) +
-      0.35 * Math.sin(angle * 17 + 2);
-    return 22 + 16 * Math.max(0, rough);
-  };
-  for (let i = 0; i < count; i++) {
+  const [corners, colours]: number[][] = [[], []];
+  const count = 720;
+  const rows: [distance: number, low: number, high: number, rough: number][] = [
+    [960, 30, 66, 0.05],
+    [930, 14, 40, 0.12],
+    [900, 7, 19, 0.3],
+    [860, 4, 9, 1],
+  ];
+  const shades = [0.7, 0.52, 0.34, 0.14].map((share) =>
+    HORIZON.clone().lerp(new Color(0.045, 0.07, 0.05), 1 - share),
+  );
+  rows.forEach(([distance, low, high, rough], row) => {
+    const random = seeded(17 + row * 5);
+    // Waves that fit a whole number of times into the circle, finer and lower.
+    const waves = Array.from({ length: 26 }, (_, i) => ({
+      often: 2 + row + Math.floor(i ** 1.72),
+      size: 1 / (1 + i) ** (1.55 - 0.95 * rough),
+      shift: random() * 6.28,
+    }));
+    const total = waves.reduce((sum, { size }) => sum + size ** 2, 0) ** 0.5;
+    const heightAt = (k: number) => {
+      const angle = (k / count) * 2 * Math.PI;
+      const wave = waves.reduce(
+        (sum, { often, size, shift }) =>
+          sum + size * Math.sin(angle * often + shift),
+        0,
+      );
+      return low + (high - low) * Math.max(0, 0.42 + (0.6 * wave) / total);
+    };
     const at = (k: number, z: number) => {
       const angle = (k / count) * 2 * Math.PI;
-      return [900 * Math.cos(angle), 900 * Math.sin(angle), z];
+      return [distance * Math.cos(angle), distance * Math.sin(angle), z];
     };
-    const [a, b, c, d] = [
-      at(i, -5),
-      at(i + 1, -5),
-      at(i, height(i)),
-      at(i + 1, height(i + 1)),
-    ];
-    corners.push(...a, ...b, ...c, ...c, ...b, ...d);
-  }
-  const shape = new BufferGeometry();
-  shape.setAttribute("position", new Float32BufferAttribute(corners, 3));
-  shape.computeVertexNormals();
-  const material = new MeshLambertMaterial({
-    color: 0x000000,
-    emissive: 0x8ea6b8,
-    fog: false,
-    side: DoubleSide,
+    const top = shades[row] as Color;
+    // Haze lies at the foot of the hills.
+    const foot = top.clone().lerp(HORIZON, 0.45);
+    for (let i = 0; i < count; i++) {
+      const [a, b] = [at(i, -5), at(i + 1, -5)];
+      const [c, d] = [at(i, heightAt(i)), at(i + 1, heightAt(i + 1))];
+      corners?.push(...a, ...b, ...c, ...c, ...b, ...d);
+      for (const { r, g, b: blue } of [foot, foot, top, top, foot, top]) {
+        colours?.push(r, g, blue);
+      }
+    }
   });
-  const mesh = new Mesh(shape, material);
+  const shape = new BufferGeometry();
+  shape.setAttribute("position", new Float32BufferAttribute(corners ?? [], 3));
+  shape.setAttribute("color", new Float32BufferAttribute(colours ?? [], 3));
+  const mesh = new Mesh(
+    shape,
+    new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide }),
+  );
   mesh.frustumCulled = false;
   return mesh;
 }

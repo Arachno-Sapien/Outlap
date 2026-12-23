@@ -1,6 +1,7 @@
 // Draws the car, the cones and the ground. It uses the same axes as the
 // physics, so x is forward, y is left and z is up.
 import {
+  ACESFilmicToneMapping,
   BoxGeometry,
   BufferGeometry,
   CanvasTexture,
@@ -14,21 +15,18 @@ import {
   Group,
   HemisphereLight,
   InstancedMesh,
+  LOD,
   MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   MeshStandardMaterial,
-  NeutralToneMapping,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
   Raycaster,
-  RepeatWrapping,
   Scene,
-  SRGBColorSpace,
   type Texture,
   Vector2,
   Vector3,
@@ -42,12 +40,17 @@ import {
   turnSteeringWheel,
 } from "./car.ts";
 import type { CarState } from "./car-state.ts";
+import { finish } from "./finish.ts";
+import { Lens, timeWork } from "./lens.ts";
 import { type Look, PAINT } from "./look.ts";
+import { FAR, GRASS } from "./plants.ts";
 import { boxOf, crossing } from "./run.ts";
 import { makeBarriers, makeCircuit, makeHills } from "./scenery.ts";
-import { HORIZON, Sky, SUN } from "./sky.ts";
+import { HORIZON, SKYLIGHT, Sky, SUN, SUNLIGHT } from "./sky.ts";
+import { Smoke } from "./smoke.ts";
 import type { CarSpec } from "./spec.ts";
 import { type Readout, WheelFace } from "./steering-wheel.ts";
+import { made, OLD_TARMAC, simplify, weather, wornPaint } from "./surfaces.ts";
 import type { Cone, Point, Track } from "./track.ts";
 
 /** From the top of the picture to the bottom, degrees. */
@@ -62,26 +65,28 @@ const SEAT_VIEW = {
 } as const;
 /** Nothing closer to the camera than this is drawn, m. */
 const NEAR = 0.3;
-const TARMAC = 0x5a5f66;
 const CHALK = 0xf3f1ea;
 const MARKING = 0xffd02b;
 const RUBBER = 0x17191c;
 
 /** The box round a formula car, m. */
 const USUAL_LENGTH = 2.5;
-/** Size of one repeat of the ground pattern, m. */
-const TILE = 10;
 const MARKING_WIDTH = 0.1;
-/** Half the size of the square round the car that has shadows, m. */
-const SHADOWS = 32;
+/** Half the size of the square that has shadows, m, and how far ahead it is. */
+const SHADOWS = { reach: 58, ahead: 42 };
 /** How quickly a cone sliding along the ground slows down, m/s^2. */
 const CONE_FRICTION = 7;
+
+/**
+ * A graphics chip that does `timeWork` faster than this can draw everything, ms.
+ */
+const STRONG = 6;
 
 /** From behind the car, or from the driver's seat. */
 export type View = "chase" | "driver";
 
-/** How much there is to draw. */
-export type Graphics = "full" | "light";
+/** How much there is to draw. Only "full" has the camera effects. */
+export type Graphics = "full" | "medium" | "light";
 
 /** Everything needed to draw one frame. Angles in rad, lengths in m. */
 export interface Pose {
@@ -95,6 +100,12 @@ export interface Pose {
   steer: number;
   /** How far each wheel has turned. */
   spin: number[];
+  /** m/s. */
+  speed: number;
+  /** How far each tyre slides, where 1 is where it grips best. */
+  slide: number[];
+  /** How many wheels are off the tarmac. */
+  onGrass: number;
 }
 
 /** A car that isn't finished yet. */
@@ -125,12 +136,16 @@ export class TrackScene {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, 1200);
   readonly #sky = new Sky();
-  readonly #sun = new DirectionalLight(0xfff1dc, 3.4);
+  readonly #sun = new DirectionalLight(SUNLIGHT.color, SUNLIGHT.strength);
+  /** Stands in for the light of the photographed sky, which costs a lot. */
+  readonly #skylight = new HemisphereLight(...SKYLIGHT);
+  #shine: Texture | undefined;
+  /** The camera effects, once they are first wanted. */
+  #lens: Lens | undefined;
   readonly #hills = makeHills();
   #surroundings = new Group();
   #graphics: Graphics = "full";
   readonly #ground: Mesh;
-  readonly #reflection: Texture;
   #model: Object3D | undefined;
   #stage: Stage | undefined;
   /** Where the car is drawn, to make room for a menu. */
@@ -152,6 +167,8 @@ export class TrackScene {
   #cones: InstancedMesh[] = [];
   /** Cones still moving, by their place in the track's list. */
   readonly #tumbling = new Map<number, Tumble>();
+  /** The corners of the space the car takes up, in its own axes. */
+  readonly #room = { low: new Vector3(), high: new Vector3() };
   /** How far the camera keeps away. 1 for a formula car, and less for a kart. */
   #size = 1;
   /** Where to watch the race from. */
@@ -160,6 +177,11 @@ export class TrackScene {
   #heading = 0;
   /** How far the driver's head is turned, rad. */
   #glance = 0;
+  readonly #smoke = new Smoke();
+  /** Seconds of driving so far, which the shaking of the camera goes by. */
+  #clock = 0;
+  /** Some people get sick from a picture that shakes and blurs. */
+  readonly #still = matchMedia("(prefers-reduced-motion: reduce)");
 
   /**
    * Without a model it draws a box car. Throws if the browser can't do WebGL.
@@ -167,39 +189,48 @@ export class TrackScene {
   constructor(canvas: HTMLCanvasElement, model?: Object3D) {
     this.#renderer = new WebGLRenderer({ canvas, antialias: true });
     this.#camera.up.set(0, 0, 1);
-    this.#renderer.toneMapping = NeutralToneMapping;
-    this.#renderer.toneMappingExposure = 1.15;
+    this.#renderer.toneMapping = ACESFilmicToneMapping;
+    this.#renderer.toneMappingExposure = 0.88;
     // Fades the land into the sky, so it seems to have no edge.
-    this.#scene.fog = new Fog(HORIZON, 90, 900);
-    // The sky lights everything from above, and the ground a little from below.
-    this.#scene.add(new HemisphereLight(0xdbe7f4, 0xaaa59c, 2.3));
-    this.#sun.castShadow = true;
-    // Shadows are only drawn round the car, where they can be seen well.
-    this.#sun.shadow.mapSize.set(2048, 2048);
-    this.#sun.shadow.bias = -0.0004;
-    this.#sun.shadow.normalBias = 0.02;
-    // Some light always finds its way round into the shade.
-    this.#sun.shadow.intensity = 0.8;
+    this.#scene.fog = new Fog(HORIZON, 60, 1500);
+    // Shadows are only drawn where they can be seen well.
+    this.#sun.shadow.bias = -0.0003;
+    this.#sun.shadow.normalBias = 0.03;
     const { camera } = this.#sun.shadow;
-    [camera.left, camera.right] = [-SHADOWS, SHADOWS];
-    [camera.bottom, camera.top] = [-SHADOWS, SHADOWS];
-    [camera.near, camera.far] = [10, 170];
-    this.#scene.add(this.#sun, this.#sun.target, this.#hills);
+    [camera.left, camera.right] = [-SHADOWS.reach, SHADOWS.reach];
+    [camera.bottom, camera.top] = [-SHADOWS.reach, SHADOWS.reach];
+    [camera.near, camera.far] = [10, 220];
+    this.#scene.add(this.#sun, this.#sun.target, this.#skylight);
+    this.#scene.add(this.#hills, this.#sky.dome);
+    this.#scene.add(makeCountry(), this.#smoke.points);
 
     this.#ground = makeGround();
     this.#scene.add(this.#ground);
-    // Before the sky joins the scene, because this borrows it.
-    this.#reflection = this.#sky.reflection(this.#renderer);
     this.setModel(model);
     this.#spareWheel = model && steeringWheelOf(model);
-    this.#scene.add(this.#sky.dome);
-    this.setGraphics("full");
+    this.setGraphics("medium");
+    const light = () => {
+      this.#shine?.dispose();
+      this.#shine = this.#sky.shine(this.#renderer);
+      this.#adapt(this.#scene);
+    };
+    light();
+    // The game doesn't wait for the photographs, and is fine without them.
+    this.#sky.load().then(light, (error: unknown) => {
+      console.warn(
+        "The sky stays plain, because its photograph didn't load.",
+        error,
+      );
+    });
   }
 
   /** Changes which car is drawn, from the next `setCar` on. */
   setModel(model: Object3D | undefined) {
     this.#model = model;
-    if (model) this.#polish(model);
+    if (!model) return;
+    this.#polish(model);
+    // Only the game's own cars have a driver with eyes. Others stay as they came.
+    if (model.getObjectByName("Driver_Eyes")) finish(model);
   }
 
   /** Shows an unfinished car in place of the real one, or stops doing so. */
@@ -250,27 +281,56 @@ export class TrackScene {
     );
   }
 
+  /** Whether the graphics chip is quick enough for the camera effects. */
+  isStrong(): boolean {
+    return timeWork(this.#renderer) < STRONG;
+  }
+
   /** "light" leaves out what costs a weak graphics chip the most. */
   setGraphics(graphics: Graphics) {
     this.#graphics = graphics;
-    const isFull = graphics === "full";
-    this.#renderer.shadowMap.enabled = isFull;
-    this.#sun.castShadow = isFull;
-    this.#sky.hasClouds = isFull;
-    this.#scene.traverse((part) => {
-      if (part instanceof Mesh) part.material.needsUpdate = true;
+    const hasShadows = graphics !== "light";
+    this.#renderer.shadowMap.enabled = hasShadows;
+    this.#sun.castShadow = hasShadows;
+    const { shadow } = this.#sun;
+    shadow.mapSize.setScalar(graphics === "full" ? 4096 : 2048);
+    // It is made again at the new size when it is next needed.
+    shadow.map?.dispose();
+    shadow.map = null;
+    if (graphics === "full") this.#lens ??= new Lens(this.#renderer);
+    if (graphics === "light") this.#camera.layers.disable(GRASS);
+    else this.#camera.layers.enable(GRASS);
+    this.#skylight.visible = graphics === "light";
+    this.#adapt(this.#scene);
+  }
+
+  /** Gives everything in here as much detail as the graphics setting allows. */
+  #adapt(root: Object3D) {
+    const isPlain = this.#graphics === "light";
+    this.#scene.environment = isPlain ? null : (this.#shine ?? null);
+    root.traverse((part) => {
+      if (part instanceof LOD) {
+        // Always the far one, which is the last.
+        part.levels.forEach((level, index) => {
+          if (index < part.levels.length - 1) level.distance = isPlain ? -1 : 0;
+          else level.distance = isPlain ? 0 : FAR;
+        });
+      }
+      if (part instanceof Mesh) simplify(part.material, isPlain);
+    });
+    // Paint and metal look dead with nothing to reflect.
+    this.#parts.car.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
+      if (!(part.material instanceof MeshStandardMaterial)) return;
+      part.material.envMap = isPlain ? (this.#shine ?? null) : null;
+      part.material.envMapIntensity = 0.7;
     });
   }
 
-  /** Gives shiny paint and metal something to reflect. */
+  /** Lets a car throw shadows, on itself too. */
   #polish(model: Object3D) {
     model.traverse((part) => {
-      if (!(part instanceof Mesh)) return;
-      if (!(part.material instanceof MeshStandardMaterial)) return;
-      // Not for the whole scene, or the ground would pay for it on every pixel.
-      part.material.envMap = this.#reflection;
-      part.material.envMapIntensity = 0.75;
-      part.castShadow = part.receiveShadow = true;
+      if (part instanceof Mesh) part.castShadow = part.receiveShadow = true;
     });
   }
 
@@ -290,6 +350,7 @@ export class TrackScene {
       makeCircuit(track),
     );
     this.#scene.add(this.#markings, this.#surroundings, ...this.#cones);
+    for (const part of [this.#markings, this.#surroundings]) this.#adapt(part);
     this.standCones();
   }
 
@@ -359,9 +420,13 @@ export class TrackScene {
       : boxCar(spec);
     if (this.#spareWheel) this.#face.attachTo(this.#parts.steeringWheel);
     this.#parts.car.add(makeShadow(spec));
-    const { front, back } = boxOf(spec);
+    const { front, back, side } = boxOf(spec);
+    // Wings and mirrors reach a little further than what hits a cone.
+    this.#room.low.set(-back - 0.45, -side - 0.25, 0.07);
+    this.#room.high.set(front + 0.25, side + 0.25, 1.5);
     this.#size = Math.sqrt((front + back) / USUAL_LENGTH);
     this.#scene.add(this.#parts.car);
+    this.#adapt(this.#parts.car);
   }
 
   /** Paints the car. A box car keeps its own colours. */
@@ -380,7 +445,6 @@ export class TrackScene {
    * share of the screen so that a menu has room.
    */
   drawShowroom(turn: number, seconds: number, aside: { x: number; y: number }) {
-    this.#sky.move(seconds);
     const { car, body, wheels } = this.#parts;
     car.position.set(0, 0, 0);
     car.rotation.z = 0;
@@ -390,7 +454,7 @@ export class TrackScene {
     });
     turnSteeringWheel(this.#parts, 1);
     this.#stage?.move(seconds);
-    this.#surround(0, 0);
+    this.#surround(0, 0, 0, 0);
     this.#resize();
     // Further back when the picture is narrow, or the car wouldn't fit.
     this.#camera.up.set(0, 0, 1);
@@ -408,7 +472,9 @@ export class TrackScene {
     this.#camera.lookAt(0, 0, 0.45 * this.#size);
     this.#aside = aside;
     this.#stepAside();
-    this.#renderer.render(this.#scene, this.#camera);
+    // Turning round the car isn't speed, so it doesn't blur.
+    this.#lens?.cut();
+    this.#show(seconds);
     this.#camera.fov = FIELD_OF_VIEW;
     this.#camera.clearViewOffset();
   }
@@ -437,6 +503,8 @@ export class TrackScene {
   snapCamera(heading: number) {
     this.#heading = heading;
     this.#glance = 0;
+    this.#smoke.clear();
+    this.#lens?.cut();
   }
 
   /** Shows this on the steering wheel, if it can be seen. */
@@ -457,13 +525,62 @@ export class TrackScene {
       spin.rotation.y = pose.spin[index] ?? 0;
     });
 
-    this.#sky.move(seconds);
-    this.#surround(pose.x, pose.y);
+    this.#surround(pose.x, pose.y, pose.heading, SHADOWS.ahead);
 
     this.#resize();
     if (this.view === "driver") this.#sitInside(pose, seconds);
     else this.#follow(pose, seconds);
-    this.#renderer.render(this.#scene, this.#camera);
+    if (this.#still.matches) this.#lens?.cut();
+    else this.#shake(pose, seconds);
+    this.#raise(pose, seconds);
+    this.#show(seconds);
+  }
+
+  /** The road is never quite flat, and grass much less so. */
+  #shake({ speed, onGrass }: Pose, seconds: number) {
+    this.#clock += seconds;
+    const most = this.view === "driver" ? 0.0022 : 0.005;
+    const size = most * Math.min(speed / 35, 1.3) * (1 + 1.6 * onGrass);
+    const wave = (often: number) => Math.sin(this.#clock * often);
+    const { position } = this.#camera;
+    position.z += size * (wave(71) + wave(113.7) * 0.7 + wave(37.3) * 0.8);
+    position.y += size * 0.5 * (wave(59.1) + wave(97.3) * 0.6);
+    this.#camera.updateMatrixWorld();
+  }
+
+  /** Smoke from the tyres that slide, and dust from the ones on the grass. */
+  #raise({ speed, slide, onGrass, heading }: Pose, seconds: number) {
+    this.#parts.wheels.forEach(({ steer }, index) => {
+      // Which wheels are on the grass isn't known, only how many.
+      const isOnGrass = index >= 4 - onGrass;
+      const dust = isOnGrass ? Math.min(speed / 18, 1) : 0;
+      const slid = Math.min(Math.max((slide[index] ?? 0) - 1.7, 0) / 2.5, 1);
+      const smoke = isOnGrass || speed < 1.5 ? 0 : slid;
+      const strength = Math.max(dust, smoke);
+      if (Math.random() > 55 * strength * seconds) return;
+      const at = steer.getWorldPosition(new Vector3()).setZ(0.05);
+      const any = () => Math.random() - 0.5;
+      // Carried along a little by the car it comes from.
+      const along = speed * 0.22;
+      const way = new Vector3(
+        along * Math.cos(heading) + any() * 1.6,
+        along * Math.sin(heading) + any() * 1.6,
+        0.35 + Math.random() * 0.5,
+      );
+      this.#smoke.puff(at, way, isOnGrass ? 1 : 0, 0.16 + 0.4 * strength);
+    });
+    this.#smoke.move(seconds, this.#renderer.domElement.height);
+  }
+
+  #show(seconds: number) {
+    const [scene, camera] = [this.#scene, this.#camera];
+    if (this.#graphics !== "full" || !this.#lens) {
+      this.#renderer.render(scene, camera);
+      return;
+    }
+    const { car } = this.#parts;
+    car.updateMatrixWorld();
+    this.#lens.draw(scene, camera, car.matrixWorld, this.#room, seconds);
   }
 
   /** Looks out from the driver's seat, leaning with the car. */
@@ -495,7 +612,9 @@ export class TrackScene {
 
   /** Trails behind the car. */
   #follow(pose: Pose, seconds: number) {
-    this.#frame(FIELD_OF_VIEW, NEAR);
+    // Seeing wider makes the road at the sides go by faster.
+    const rush = this.#still.matches ? 0 : Math.min(pose.speed / 40, 1) ** 1.5;
+    this.#frame(FIELD_OF_VIEW + 8 * rush, NEAR);
     this.#camera.up.set(0, 0, 1);
     // Catches up by the same share per second at any frame rate.
     const turn = pose.heading - this.#heading;
@@ -510,15 +629,22 @@ export class TrackScene {
     this.#camera.lookAt(pose.x + 3 * cos, pose.y + 3 * sin, 0.4);
   }
 
-  /** Keeps the sky, the hills, the sun and the ground round the car. */
-  #surround(x: number, y: number) {
+  /** Keeps the sky and the hills round the car, and shadows where it is going. */
+  #surround(x: number, y: number, heading: number, ahead: number) {
     for (const far of [this.#sky.dome, this.#hills]) far.position.set(x, y, 0);
-    this.#sun.target.position.set(x, y, 0);
-    this.#sun.position.copy(this.#sun.target.position).addScaledVector(SUN, 90);
-    // The ground follows a whole tile at a time, so it never runs out and never
-    // seems to move.
-    this.#ground.position.x = Math.round(x / TILE) * TILE;
-    this.#ground.position.y = Math.round(y / TILE) * TILE;
+    const { target, shadow, position } = this.#sun;
+    const middle = new Vector3(
+      x + ahead * Math.cos(heading),
+      y + ahead * Math.sin(heading),
+    );
+    // It moves by whole dots of the shadow picture, or their edges would crawl.
+    const dot = (2 * SHADOWS.reach) / shadow.mapSize.x;
+    const turn = new Matrix4().lookAt(SUN, new Vector3(), shadow.camera.up);
+    const seen = middle.applyMatrix4(turn.clone().transpose());
+    seen.x = Math.round(seen.x / dot) * dot;
+    seen.y = Math.round(seen.y / dot) * dot;
+    target.position.copy(seen.applyMatrix4(turn));
+    position.copy(target.position).addScaledVector(SUN, 120);
   }
 
   /** Matches the drawing to the size of the canvas on the page. */
@@ -542,54 +668,42 @@ export class TrackScene {
 }
 
 /** A dark spot that fades out towards its edge. */
-function softDisc(
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radius: number,
-  darkness: number,
-) {
-  const fade = context.createRadialGradient(x, y, 0, x, y, radius);
-  fade.addColorStop(0, `rgb(0 0 0 / ${darkness})`);
-  fade.addColorStop(0.5, `rgb(0 0 0 / ${darkness * 0.7})`);
+function softDisc(context: CanvasRenderingContext2D, radius: number) {
+  const fade = context.createRadialGradient(
+    radius,
+    radius,
+    0,
+    radius,
+    radius,
+    radius,
+  );
+  fade.addColorStop(0, "rgb(0 0 0 / 0.6)");
+  fade.addColorStop(0.5, "rgb(0 0 0 / 0.42)");
   fade.addColorStop(1, "rgb(0 0 0 / 0)");
   context.fillStyle = fade;
-  context.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  context.fillRect(0, 0, 2 * radius, 2 * radius);
 }
 
-function makeGround(): Mesh {
-  const size = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("no 2D canvas");
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, size, size);
-  // Stones in the tarmac. They are what shows how fast you are going.
-  for (let i = 0; i < 9000; i++) {
-    const light = Math.random();
-    context.fillStyle = light > 0.5 ? "#00000026" : "#ffffff";
-    const stone = 1 + Math.random() * 2;
-    context.fillRect(Math.random() * size, Math.random() * size, stone, stone);
-  }
-  // Faint worn patches that can still be made out further away.
-  for (let i = 0; i < 10; i++) {
-    const radius = 40 + Math.random() * 60;
-    const x = radius + Math.random() * (size - 2 * radius);
-    const y = radius + Math.random() * (size - 2 * radius);
-    softDisc(context, x, y, radius, 0.12);
-  }
-
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.anisotropy = 8;
-  const width = 500;
-  texture.repeat.set(width / TILE, width / TILE);
+/** Dry country as far as the hills, below everything else. */
+function makeCountry(): Mesh {
   const mesh = new Mesh(
-    new PlaneGeometry(width, width),
-    new MeshLambertMaterial({ color: TARMAC, map: texture }),
+    new PlaneGeometry(5000, 5000),
+    new MeshStandardMaterial({ color: 0x85764f, roughness: 1 }),
   );
+  mesh.position.z = -0.6;
+  return mesh;
+}
+
+/** An open car park, for the tracks that are laid out with cones. */
+function makeGround(): Mesh {
+  // Barriers keep the car well inside it.
+  const width = 1400;
+  const shape = new PlaneGeometry(width, width);
+  const places = shape.getAttribute("uv");
+  for (let i = 0; i < places.count; i++) {
+    places.setXY(i, places.getX(i) * width, places.getY(i) * width);
+  }
+  const mesh = new Mesh(shape, weather(made("tarmac", 0x6a6760), OLD_TARMAC));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -615,9 +729,11 @@ function makeMarkings(track: Track): Mesh {
   }
   const shape = new BufferGeometry();
   shape.setAttribute("position", new Float32BufferAttribute(corners, 3));
+  const places = corners.filter((_, i) => i % 3 !== 2);
+  shape.setAttribute("uv", new Float32BufferAttribute(places, 2));
   shape.setIndex(triangles);
   shape.computeVertexNormals();
-  const paint = new MeshLambertMaterial({ color: CHALK });
+  const paint = wornPaint();
   // On top of everything else on the ground, however far away it is.
   Object.assign(paint, {
     polygonOffset: true,
@@ -651,7 +767,7 @@ function makeCones(cones: Cone[]): InstancedMesh[] {
   return parts.map(([shape, colourOf]) => {
     const mesh = new InstancedMesh(
       shape,
-      new MeshLambertMaterial(),
+      new MeshStandardMaterial({ roughness: 0.55 }),
       cones.length,
     );
     // Its size is only measured once, and cones can be knocked out of it.
@@ -682,7 +798,7 @@ function makeShadow(spec: CarSpec): Mesh {
   canvas.width = canvas.height = 64;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("no 2D canvas");
-  softDisc(context, 32, 32, 32, 0.6);
+  softDisc(context, 32);
   const shadow = new Mesh(
     new PlaneGeometry(wheelbase * 2, track_rear * 1.7),
     new MeshBasicMaterial({

@@ -8,12 +8,13 @@ import {
   LoadingManager,
   Matrix4,
   Mesh,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
   type Object3D,
   TorusGeometry,
   Vector3,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { bendWrist } from "./finish.ts";
 import { retry } from "./retry.ts";
 import { overhangOf } from "./run.ts";
 import type { CarSpec } from "./spec.ts";
@@ -203,6 +204,7 @@ export function turnSteeringWheel(
     const reach = reachOf(forearm, hand);
     forearm.scale.z = reach.length() / length;
     forearm.quaternion.setFromUnitVectors(ALONG, reach.normalize());
+    bendWrist(hand, forearm.getWorldPosition(new Vector3()));
   }
 }
 const ALONG = new Vector3(0, 0, 1);
@@ -256,8 +258,8 @@ function hang(wheel: Object3D, eyes: Object3D): Object3D {
 
 /** A plain ring, for when there is no better one. */
 function plainSteeringWheel(): Object3D {
-  const dark = new MeshLambertMaterial({ color: 0x17191c });
-  const mark = new MeshLambertMaterial({ color: 0xffd02b });
+  const dark = new MeshStandardMaterial({ color: 0x17191c });
+  const mark = new MeshStandardMaterial({ color: 0xffd02b });
   return new Group().add(
     new Mesh(new TorusGeometry(0.125, 0.012, 12, 48), dark),
     new Mesh(new BoxGeometry(0.235, 0.045, 0.012), dark),
@@ -283,11 +285,11 @@ export function boxCar(spec: CarSpec): CarParts {
   // Settings allow tyres wider than the car, which would turn the body inside out.
   const inside = Math.max(Math.min(track_front, track_rear) - width, 0.3);
 
-  const paint = new MeshLambertMaterial({ color: 0xf3f1ea });
-  const accent = new MeshLambertMaterial({ color: 0xffd02b });
-  const dark = new MeshLambertMaterial({ color: 0x17191c });
+  const paint = new MeshStandardMaterial({ color: 0xf3f1ea });
+  const accent = new MeshStandardMaterial({ color: 0xffd02b });
+  const dark = new MeshStandardMaterial({ color: 0x17191c });
   const box = (
-    material: MeshLambertMaterial,
+    material: MeshStandardMaterial,
     size: [number, number, number],
     at: [number, number, number],
   ) => {

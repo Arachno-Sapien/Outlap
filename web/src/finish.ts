@@ -1,0 +1,251 @@
+// What the game's own cars are finished in: lacquered paint, woven carbon, worn
+// tyres and cloth. The model only says which colour goes where. The patterns are
+// worked out from the place on the car, so the file needs no pictures.
+import {
+  CanvasTexture,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  type Object3D,
+  Quaternion,
+  RepeatWrapping,
+  type Texture,
+  Vector3,
+} from "three";
+import { blots, canvas } from "./surfaces.ts";
+
+const TOOLS = `
+  varying vec3 vPlace, vSide;
+  varying mat3 vTurn;
+  uniform sampler2D blots;
+  vec3 tilt = vec3(0.0);
+  float blot(vec2 place) { return texture2D(blots, place).r; }
+  // The surface as a flat sheet, by the axis that it faces most.
+  vec2 sheetAt(vec3 place) {
+    vec3 side = abs(vSide);
+    return side.x > max(side.y, side.z) ? place.zy : side.y > side.z ? place.xz : place.xy;
+  }
+  vec3 fromSheet(vec2 way) {
+    vec3 side = abs(vSide);
+    return side.x > max(side.y, side.z) ? vec3(0.0, way.y, way.x) : side.y > side.z ? vec3(way.x, 0.0, way.y) : vec3(way, 0.0);
+  }
+  /** Which way a surface leans if blots stand out of it. */
+  vec2 bumpy(vec2 at, float size) {
+    vec2 place = at / size;
+    float here = blot(place);
+    return vec2(here - blot(place + vec2(0.006, 0.0)), here - blot(place + vec2(0.0, 0.006))) / 0.006;
+  }
+  float worn = 0.0;`;
+
+/**
+ * Adds a pattern to a material. `code` can change `diffuseColor`, `worn` for how
+ * rough it is, and `tilt` for which way the surface leans.
+ */
+function patterned<M extends MeshStandardMaterial>(
+  material: M,
+  code: string,
+  uniforms: Record<string, { value: unknown }> = {},
+  declared = "",
+  moved = "",
+): M {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms, { blots: { value: blots() } });
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>\n${moved ? WRIST : ""}varying vec3 vPlace, vSide;\nvarying mat3 vTurn;`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>\nvPlace = position;\nvSide = normal;\nvTurn = normalMatrix;\n${moved}`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${TOOLS}\n${declared}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>\n${code}`)
+      .replace(
+        "#include <roughnessmap_fragment>",
+        "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + worn, 0.04, 1.0);",
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        "#include <normal_fragment_maps>\nnormal = normalize(normal + vTurn * tilt);",
+      );
+  };
+  material.customProgramCacheKey = () => declared + code + moved;
+  return material;
+}
+
+/** Turns a place round 0, for the part of a glove that goes along with the arm. */
+const WRIST = `
+  uniform vec4 bend;
+  uniform vec3 arm;
+  vec3 bent(vec3 at) { return at + 2.0 * cross(bend.xyz, cross(bend.xyz, at) + bend.w * at); }
+`;
+const BENT = `
+  float held = smoothstep(0.03, 0.085, dot(position, arm));
+  transformed = mix(transformed, bent(transformed), held);`;
+
+/** Bundles of fibres that go over two and under two, 2.6 mm wide. */
+const WEAVE = `
+  // From further away it is one dark grey, or it would flicker.
+  diffuseColor.rgb = vec3(0.021);
+  #ifndef PLAIN
+    vec2 tow = sheetAt(vPlace) / 0.0026;
+    vec2 inside = fract(tow) - 0.5;
+    float over = step(mod(floor(tow.x) - floor(tow.y), 4.0), 1.5);
+    float near = 1.0 - smoothstep(0.3, 0.9, max(fwidth(tow.x), fwidth(tow.y)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.012), vec3(0.034), over), near);
+    tilt = near * fromSheet(over > 0.5 ? vec2(inside.x * 0.7, 0.0) : vec2(0.0, inside.y * 0.7));
+  #endif`;
+
+/** Threads, and the creases of something that has been worn. */
+const CLOTH = `
+  #ifndef PLAIN
+    vec2 place = sheetAt(vPlace);
+    vec2 thread = place / 0.0011;
+    float near = 1.0 - smoothstep(0.35, 0.9, max(fwidth(thread.x), fwidth(thread.y)));
+    vec2 ribs = sin(thread * 6.2832);
+    diffuseColor.rgb *= 1.0 + 0.22 * near * ribs.x * ribs.y;
+    diffuseColor.rgb *= 0.84 + 0.34 * blot(place / 0.31);
+    tilt = fromSheet(near * 0.12 * ribs.yx + 0.05 * bumpy(place, 0.42) + 0.016 * bumpy(place.yx, 0.13).yx);
+  #endif`;
+
+/** Fine flakes in the paint, and dust in the lacquer. */
+const LACQUER = `
+  vec2 place = sheetAt(vPlace);
+  diffuseColor.rgb *= 0.94 + 0.12 * blot(place / 0.06);
+  worn = 0.12 * blot(place / 0.9);`;
+
+const TYRE = `
+  // Across the tyre is x. The rest is how far out and how far round.
+  float out01 = length(vPlace.yz) / tyre.x;
+  // It starts again at one place, which would show as a line. Half a turn further
+  // on the pattern is the same, so there the other way of counting is used.
+  float round = atan(vPlace.y, vPlace.z), other = atan(-vPlace.y, -vPlace.z);
+  if (fwidth(round) > fwidth(other) + 0.01) round = other;
+  float flank = smoothstep(0.35, 0.75, abs(vSide.x));
+  vec2 tread = vec2(round / 3.14159265, vPlace.x);
+  // Rubber that has been scrubbed off lies in short rolls across the tread.
+  float scrubbed = blot(tread * vec2(5.0, 2.2)) * 0.6 + blot(tread * vec2(13.0, 5.0)) * 0.4;
+  vec3 top = mix(vec3(0.021, 0.02, 0.02), vec3(0.062, 0.058, 0.054), smoothstep(0.3, 0.75, scrubbed));
+  vec3 wall = vec3(0.017) * (0.8 + 0.5 * blot(vec2(tread.x * 2.0, out01 * 1.7)));
+  // The tread gathers dust, and turns brown at its edges.
+  top = mix(top, vec3(0.075, 0.062, 0.048), 0.35 * smoothstep(0.55, 1.0, abs(vPlace.x) / tyre.y));
+  diffuseColor.rgb = mix(top, wall, flank);
+  worn = mix(0.0, -0.3, flank);
+  tilt = vec3((1.0 - flank) * 0.05 * bumpy(vec2(tread.x * 0.2, tread.y), 0.05).y, 0.0, 0.0);
+  float ridge = smoothstep(0.62, 0.66, out01) * (1.0 - smoothstep(0.7, 0.74, out01));
+  tilt += flank * ridge * 0.35 * sin(out01 * 420.0) * vec3(0.0, vPlace.y, vPlace.z) / tyre.x;
+  // Letters go round twice, with their tops outwards.
+  float turn = (vSide.x > 0.0 ? round : -round) / 3.14159265;
+  vec2 at = vec2(turn, (out01 - 0.845) / 0.1);
+  float letters = at.y > 0.0 && at.y < 1.0 ? texture2D(words, at).r * flank : 0.0;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.55), 0.9 * letters);`;
+
+let wordsBefore: Texture | undefined;
+/** What is written on the side of a tyre. The make and the size are made up. */
+function words(): Texture {
+  if (wordsBefore) return wordsBefore;
+  const { element, context } = canvas(2048, 64);
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, 2048, 64);
+  context.fillStyle = "#fff";
+  context.textBaseline = "middle";
+  context.font = "italic 900 66px system-ui, sans-serif";
+  context.letterSpacing = "10px";
+  context.fillText("OUTLAP", 60, 36);
+  context.font = "700 34px system-ui, sans-serif";
+  context.letterSpacing = "5px";
+  context.fillText("GRIP 7 SLICK", 470, 36);
+  wordsBefore = new CanvasTexture(element);
+  wordsBefore.wrapS = RepeatWrapping;
+  wordsBefore.anisotropy = 8;
+  return wordsBefore;
+}
+
+/** A coat of lacquer over whatever is underneath. */
+const coated = (from: MeshStandardMaterial, roughness: number) =>
+  new MeshPhysicalMaterial({
+    color: from.color,
+    roughness,
+    metalness: from.metalness,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.05,
+  });
+
+const FINISHES: Record<
+  string,
+  (from: MeshStandardMaterial, mesh: Mesh) => MeshStandardMaterial
+> = {
+  crimson: (from) => patterned(coated(from, 0.42), LACQUER),
+  chalk: (from) => coated(from, 0.45),
+  marking: (from) => coated(from, 0.45),
+  visor: (from) => coated(from, 0.2),
+  carbon: (from) => {
+    const woven = patterned(coated(from, 0.5), WEAVE);
+    [woven.clearcoat, woven.clearcoatRoughness] = [0.35, 0.16];
+    return woven;
+  },
+  suit: (from) => patterned(from.clone(), CLOTH),
+  rubber: (from, mesh) => {
+    mesh.geometry.computeBoundingBox();
+    const { x = 0.1, y = 0.2 } = mesh.geometry.boundingBox?.max ?? {};
+    return patterned(
+      from.clone(),
+      TYRE,
+      { tyre: { value: [y, x] }, words: { value: words() } },
+      "uniform vec2 tyre;\nuniform sampler2D words;",
+    );
+  },
+};
+
+/** Cloth in the car's own colours, on a wrist that `bendWrist` can bend. */
+function glove(from: MeshStandardMaterial, hand: Object3D, elbow: Object3D) {
+  const cloth = from.clone();
+  Object.assign(cloth, { roughness: 0.86, metalness: 0 });
+  const bend = new Quaternion();
+  const arm = hand
+    .worldToLocal(elbow.getWorldPosition(new Vector3()))
+    .normalize();
+  cloth.userData = { bend, arm };
+  const uniforms = { bend: { value: bend }, arm: { value: arm } };
+  return patterned(cloth, CLOTH, uniforms, "", BENT);
+}
+
+/** Lets the end of a glove follow the arm, which comes from `elbow` in the world. */
+export function bendWrist(hand: Object3D, elbow: Vector3) {
+  const now = hand.worldToLocal(elbow.clone()).normalize();
+  hand.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    const { bend, arm } = part.material.userData;
+    if (bend) bend.setFromUnitVectors(arm, now);
+  });
+}
+
+/** Gives a model made by tools/build.ts its real materials. */
+export function finish(model: Object3D) {
+  // It comes back whenever the player goes back to one of the game's cars.
+  if (model.userData.isFinished) return;
+  model.userData.isFinished = true;
+  const done = new Map<string, MeshStandardMaterial>();
+  model.updateMatrixWorld(true);
+  model.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    const from = part.material;
+    if (!(from instanceof MeshStandardMaterial)) return;
+    // Tyres of different sizes can't share one.
+    const [, side] = /^Hand_([LR])_/.exec(part.name) ?? [];
+    const elbow = side && model.getObjectByName(`Forearm_${side}`);
+    const key = side ?? (from.name === "rubber" ? part.uuid : "");
+    const name = `${key} ${from.name}`;
+    const finished =
+      done.get(name) ??
+      (elbow && part.parent
+        ? glove(from, part.parent, elbow)
+        : FINISHES[from.name]?.(from, part));
+    if (!finished) return;
+    finished.name = from.name;
+    done.set(name, finished);
+    part.material = finished;
+  });
+}
