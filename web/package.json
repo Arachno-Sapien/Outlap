@@ -6,7 +6,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "wasm": "cargo build --release -p outlap-wasm --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir src/wasm ../target/wasm32-unknown-unknown/release/outlap_wasm.wasm",
+    "wasm": "node tools/build-wasm.ts",
     "predev": "npm run wasm",
     "dev": "vite",
     "car": "node tools/make-car.ts",
