@@ -13,7 +13,7 @@ import {
   type Track,
 } from "../src/track.ts";
 import { ARUANI, KARI, MECO, TRACKS } from "../src/tracks.ts";
-import { box, driveAlong, KARTS } from "./drive.ts";
+import { box, Drive, driveAlong, KARTS, spec } from "./drive.ts";
 
 const CIRCUITS = [KARI, MECO, ARUANI];
 const circuit = KARI.circuit as Circuit;
@@ -282,6 +282,22 @@ test("Kari can be driven for a whole lap without leaving the road", () => {
   assert.equal(run.offCourse, 0);
   // This driver is careful. Formula 4 cars take a little over a minute.
   near(run.result ?? 0, 85, 25);
+});
+
+test("the car starts facing down the straight", () => {
+  for (const track of CIRCUITS) {
+    for (const car of [spec, ...KARTS]) {
+      const drive = new Drive(car);
+      const run = new Run(track, boxOf(car));
+      // Nobody touches the steering.
+      while (drive.state.x < 60) {
+        const before = drive.state;
+        drive.step({ throttle: 1 });
+        run.step(before, drive.state);
+        assert.equal(run.wheelsOnGrass, 0, `${car.name} at ${track.name}`);
+      }
+    }
+  }
 });
 
 test("both karts get round every circuit without leaving the road", () => {

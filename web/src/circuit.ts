@@ -266,7 +266,9 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
   ].filter((area) => area.length > 0);
 
   // Pole is on the right, just behind the line.
-  const { heading } = lap.at(-circuit.grid.first);
+  // The car faces down the straight, even where a bend ends at the line.
+  const [line, ahead] = [lap.at(0), lap.at(50)];
+  const heading = Math.atan2(ahead.y - line.y, ahead.x - line.x);
   const slot = lap.beside(-circuit.grid.first, "right", -circuit.grid.out);
   const start = { ...slot, heading };
   return moveTo(start, {
