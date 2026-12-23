@@ -15,7 +15,7 @@ Outlap is a browser racing game for Formula Student cars and go-karts. Bring the
 
 **What is only planned:** a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
-![A red car with a tall rear wing sliding left into the first corner of a sunny circuit, beside a low barrier with palm trees behind it. A timer reads 10.77 seconds, a map shows where the car is, and a dial says 47 km/h.](docs/driving.png)
+![A red car with a tall rear wing at 117 km/h on the start straight of a sunny circuit, past a row of yellow garages. The tarmac is worn and marked by tyres, and blurs towards the edges. A timer reads 3.47 seconds and a map shows where the car is.](docs/driving.jpg)
 
 ## Run it
 
@@ -62,11 +62,11 @@ For a steering wheel, press "Steering wheel" under Controls and move each contro
 
 The game goes Home, Car, Track, Race, with Back and Next on the way. The browser's own Back button works too. Your name goes next to your best times and never leaves your browser. Drag the car to turn it round.
 
-In a race, menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to light for slow computers, and the game does that by itself if it runs below 40 frames a second.
+In a race, menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to full, medium or light. The game tests the graphics chip to choose one, and goes down a step by itself if it runs below 40 frames a second. Full adds what a camera and an eye would: shade in the corners, glare, and blur from speed. If your system is set to reduce motion, the picture doesn't shake or blur.
 
 ### The driver's view
 
-![The view from the seat of a red race car. Red gloves hold a steering wheel like those in single-seaters, with coloured buttons and dials round a screen that shows the speed, the gear, the lap time and four tyres. Yellow springs lie across the nose.](docs/driver-view.jpg)
+![The view from the seat of a red race car at 135 km/h. Hands in red racing gloves hold a carbon steering wheel, with coloured buttons and dials round a screen that shows the speed, the gear, the lap time and four tyres. Yellow springs lie across the nose, and the start straight blurs past.](docs/driver-view.jpg)
 
 The steering wheel turns with the front wheels, and the driver's arms go with it. Its screen is live:
 
@@ -152,6 +152,8 @@ The car is our own design, not a copy of a real one. [make-car.ts](web/tools/mak
 
 Only the looks come from the model. The physics uses the car's spec, and the model is stretched to fit it.
 
+The file has no pictures in it. [finish.ts](web/src/finish.ts) works out the carbon weave, the lacquer, the cloth and the worn tyres as they are drawn. The gloves are described by their bones, and [glove.ts](web/tools/glove.ts) pulls a skin over them.
+
 ## How the physics works
 
 The car is a rigid body on flat ground, with four wheels that each spin on their own, apart from a kart's rear two, which share a solid axle. It is written from scratch in Rust, without a physics engine.
@@ -191,7 +193,7 @@ Camber, tyre temperature, tyre wear and engine braking are left out for now. The
 
 The targets come from a rough hand model, not from a real car, so they are only a sanity check. Both results are a little slow because the hand model leaves out the inertia of the wheels and the drag of steered tyres. The 75 m time holds the throttle at the best slip. Flat out, the wheels spin and it takes 4.13 s.
 
-The frame rate has been measured on one laptop with Intel UHD graphics: 144 fps at 1280x800.
+The frame rate has been measured on one laptop. Its built-in Intel UHD graphics draw the light setting at 70 to 85 frames a second at 1280x800, and medium at 20 to 40. Its NVIDIA RTX 3050 Ti takes 8.5 ms for a frame of the full setting at 1920x1080, which is more than 100 a second.
 
 ## Find your way around
 
@@ -200,7 +202,7 @@ The frame rate has been measured on one laptop with Intel UHD graphics: 144 fps 
 - `web`: drawing, input, tracks, timing and the pages, in TypeScript and Three.js. Start with [main.ts](web/src/main.ts).
 - `tracks`: circuits measured from real ones.
 - `cars`: the specs of the default cars and karts, electric and combustion.
-- `assets`: the logo and the 3D models.
+- `assets`: the logo, the 3D models and the photographed sky and surfaces.
 
 To test the physics, from the top folder:
 
@@ -214,3 +216,7 @@ To test the web side, from `web`. Build first, because the tests load the built 
 npm run build
 npm test
 ```
+
+## Credits
+
+The sky, tarmac, earth, grass, concrete and metal are photographs from [Poly Haven](https://polyhaven.com), by Greg Zaal, Jarod Guest, Dimitrios Savva, Rob Tuytel, Amal Kumar, Dario Barresi and Charlotte Baglioni. They are given away under CC0. [shrink-materials.py](web/tools/shrink-materials.py) lists each one and makes it small enough for the web. Everything else you see is made by code in this repo.

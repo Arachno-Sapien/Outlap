@@ -40,6 +40,9 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Karts use the same spec, with a class of their own | `CarSpec` had a class for karts from the start. In the physics it means one solid rear axle, no springs but the frame, and steering that lifts the inside rear wheel. The lifting is checked against a published model of a gearbox kart, set up as evenly as that one: every wheel load is within 4 kg. Our own karts are stiffer at the front, because on a keyboard they would spin. |
 | The karts are original designs | They take after an angular electric road-kart and a 250 cc superkart, without the makers' names, badges or exact shapes. Those are trademarks, like the parts. |
 | Kart sounds are made too, not recorded | A recording belongs to whoever made it. A two-stroke fires on every turn, rings in its exhaust pipe and stumbles off the throttle. The electric kart has a chirping inverter and fans that take a while to spin up. |
+| The sky and the ground are photographs | Drawn by code they looked like a toy. The picture of the sky also lights everything, so things look as if they stood under it. They are from Poly Haven under CC0, which allows a public repo, and come to under 2 MB. Without them the game still works, under a plain sky. |
+| Patterns on the cars are worked out while drawing | Carbon weave, cloth and worn tyres follow from the place on the car. The models stay small, need no pictures, and players can still repaint them. |
+| Three graphics settings, chosen by a test | Camera effects need a proper graphics card. A short sum at the start tells a strong chip from a weak one, phones start in the middle, and the game steps down by itself when it is slow. |
 | Cones and timing stay outside the physics | A cone is too light to slow the car. Runs are worked out from the car's path, so a server that re-runs the physics can re-time the lap too. |
 | Runs are timed by the nose, to a fraction of a step | That is what a light gate sees. Rounding to whole steps could be 4 ms out, and times are shown to 1 ms. |
 | Players bring their own tracks, drawn in the game or from a cone file | Drawing needs no other software. Driverless teams already have cone files. |
@@ -125,7 +128,7 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [x] Acceleration and autocross tracks. The autocross is our own 456 m layout
 - [x] Kari Motor Speedway, Coimbatore, as it has been since 2020: road, kerbs, runoffs, pit lane, grid, barriers and buildings. Flat, because there is no height survey good enough. Laps follow on from each other
 - [x] Barriers round every track that the car can hit, and grass with less grip
-- [x] Sky, drifting clouds, sun, shadows and reflections, with a lighter setting for weak laptops
+- [x] Sky, clouds, sun, shadows and reflections, with a lighter setting for weak laptops. The clouds stopped drifting when the sky became a photograph, in Phase 6
 - [x] Own tracks: draw one from corner to corner, or load a cone file. Kept in the browser. Tried on 24 real simulator maps: 21 can be driven, and the others are refused with a reason (a skidpad, a 20 m circle and one with 0.8 m lanes)
 - [x] Steering wheel and pedals: a setup screen learns each control, and the wheel sets the front wheels' angle directly. No force feedback. Only tried with a simulated wheel so far
 - [x] Screen layout: a bar with floating panels to pin, move and hide, a map and a dash
@@ -165,6 +168,22 @@ Done when no single build wins every event.
 - [x] Motors of 4.8, 10 and 20 kW, and two-strokes of 60, 100, 125 and 250 cc
 - [x] Sounds of their own. Listened to in December 2026, which led to one fix at the start of the electric kart
 - [x] Two kart tracks: Meco Kartopia and Aruani Grid, both in Bengaluru
+
+### Phase 6: looks
+
+Asked for in December 2026, because the game looked like a toy. Kari's start straight was finished first, to judge the style by.
+
+- [x] A photographed sky that lights everything, and shadows further ahead
+- [x] Worn tarmac, raised kerbs, grass, garages with something in them, leafy trees and layered hills
+- [x] Lacquer, carbon, panel gaps, fasteners and lettered tyres on the Formula Student car
+- [x] Gloves with fingers and seams, and wrists that bend
+- [x] Blur, shake, smoke and dust. No blur or shake for players who ask for less motion
+- [ ] The style judged by driving it
+- [ ] Curved panels, gaps and fasteners on the two karts. They already have the gloves and materials
+- [ ] Meco, Aruani and the cone tracks looked over corner by corner. They already have the materials
+- [ ] New pictures for the rest of the README
+
+Done when every track and car looks as finished as Kari's start straight, and a weak laptop still holds 60 frames a second on light.
 
 ### Later
 
