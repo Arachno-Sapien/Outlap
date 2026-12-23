@@ -8,6 +8,7 @@ import type { Dash, Panel } from "./panel.ts";
 import { boxOf, Run } from "./run.ts";
 import type { RunPanel } from "./run-panel.ts";
 import type { Pose, TrackScene } from "./scene.ts";
+import { knockOf, levelsOf, type mountSound } from "./sound.ts";
 import type { CarSpec } from "./spec.ts";
 import { fenced, type Track } from "./track.ts";
 import { peakSlip, Sim } from "./wasm/outlap_wasm.js";
@@ -34,6 +35,7 @@ export interface Shown {
   dash: Dash;
   run: RunPanel;
   map: Minimap;
+  sound: Pick<ReturnType<typeof mountSound>, "play" | "knock" | "cone">;
   /** Called every frame with the speed in m/s and the length of the frame. */
   onFrame(speed: number, seconds: number): void;
 }
@@ -177,7 +179,10 @@ export class Game {
         const next = this.#readState();
         for (const cone of this.#run.step(state, next)) {
           this.#scene.knockCone(cone, next);
+          this.#shown.sound.cone();
         }
+        const knock = knockOf(state, next);
+        if (knock > 0) this.#shown.sound.knock(knock);
         this.#sim.setOnGrass(this.#run.wheelsOnGrass);
         if (this.#run.isLapOver) this.#startNextLap();
         this.#before = this.#now;
@@ -197,6 +202,11 @@ export class Game {
       this.#shown.dash.show(state, controls);
       this.#shown.run.show();
       this.#shown.map.show(state);
+      const grass = this.#run.wheelsOnGrass;
+      this.#shown.sound.play(
+        levelsOf(state, controls, this.#spec, peakSlip(), grass),
+        this.#spec.powertrain.type,
+      );
       this.#shown.onFrame(state.speed, seconds);
     }
     requestAnimationFrame((time) => this.#frame(time));

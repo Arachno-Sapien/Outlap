@@ -14,7 +14,13 @@ export interface CarSpec {
   };
   tyres: { radius: number; width: number };
   steering: { max_angle: number };
-  powertrain: { type: "ev" | "cv"; gear_ratios?: number[] };
+  powertrain: {
+    type: "ev" | "cv";
+    /** An engine has a gearbox and a final drive. A motor has one ratio. */
+    gear_ratios?: number[];
+    final_drive?: number;
+    gear_ratio?: number;
+  };
 }
 
 /** Why the physics refused a spec. */

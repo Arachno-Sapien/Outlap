@@ -43,6 +43,7 @@ Open http://localhost:5173. The first start takes longer because it compiles the
 | Gear up, gear down | E, Q | Right bumper, left bumper |
 | Reset the car | R | Y (the top button) |
 | Hide the menus | H | |
+| Sound off and on | M | |
 
 The default car is electric and has one gear. Switch to combustion in the settings to use the gearbox.
 
@@ -53,6 +54,10 @@ For a steering wheel, press "Steering wheel" under Controls and move each contro
 ## The screen
 
 Menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to light for slow computers, and the game does that by itself if it runs below 40 frames a second.
+
+## Sound
+
+There are no recordings. [sound.ts](web/src/sound.ts) makes every sound from what the physics is doing: the motor's pitch from wheel speed and gearing, tyre squeal from slip and load, wind from the square of the speed. A combustion car idles, revs and drops with each change up. The volume is under Controls.
 
 ## Kari Motor Speedway
 

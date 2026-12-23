@@ -68,6 +68,13 @@ export class Input {
     this.#actions = actions;
     addEventListener("keydown", (event) => {
       if (isPaused() || event.ctrlKey || event.metaKey || event.altKey) return;
+      // Sliders and lists need the arrow keys for themselves.
+      if (
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
       if (DRIVING_KEYS.has(event.code)) {
         this.#held.add(event.code);
         // Otherwise the arrow keys would also scroll the panel.

@@ -1,0 +1,112 @@
+// Tests for what the car should sound like. Whether it sounds good can only be
+// judged by ear, so these check that the right things are heard at the right time.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import cvSpec from "../../cars/reference-cv.json" with { type: "json" };
+import { type CarState, readState } from "../src/car-state.ts";
+import type { Demand } from "../src/controls.ts";
+import { knockOf, levelsOf } from "../src/sound.ts";
+import type { CarSpec } from "../src/spec.ts";
+import { peakSlip, Sim } from "../src/wasm/outlap_wasm.js";
+import { box, Drive, spec } from "./drive.ts";
+
+const cv = cvSpec as CarSpec;
+const listen = (drive: Drive, grass = 0) =>
+  levelsOf(drive.state, drive.controls, spec, peakSlip(), grass);
+
+test("a parked electric car makes no sound at all", () => {
+  const { load: _, ...levels } = listen(new Drive());
+  for (const [name, level] of Object.entries(levels)) {
+    assert.equal(level, 0, name);
+  }
+});
+
+test("the motor's pitch follows the wheels, through the gears", () => {
+  const drive = new Drive();
+  drive.hold({ throttle: 1 }, 2);
+  const [, , left, right] = drive.state.wheels;
+  const axle = ((left?.speed ?? 0) + (right?.speed ?? 0)) / 2;
+  const { turns } = listen(drive);
+  assert.ok(Math.abs(turns - (axle * 3.9) / (2 * Math.PI)) < 1e-9);
+  assert.ok(turns > 30 && turns < 110, `${turns} turns a second`);
+});
+
+test("an engine idles at a standstill, and drops when it changes up", () => {
+  const still = { ...new Drive().state, gear: 1 };
+  const at = (car: CarState, throttle: number) =>
+    levelsOf(car, { throttle }, cv, peakSlip()).turns;
+  assert.ok(at(still, 0) > 15 && at(still, 0) < 35, `${at(still, 0)} idling`);
+  assert.ok(at(still, 1) > at(still, 0), "revs up for the start");
+  const drive = new Drive();
+  drive.hold({ throttle: 1 }, 2);
+  assert.ok(
+    at({ ...drive.state, gear: 3 }, 1) < at({ ...drive.state, gear: 2 }, 1),
+  );
+});
+
+test("tyres are silent on the straight and howl in a slide", () => {
+  const drive = new Drive();
+  drive.hold({ throttle: 0.2, keyboard: false }, 2);
+  assert.ok(listen(drive).squeal < 0.02, "cruising");
+  drive.hold({ throttle: 1 }, 1);
+  const slide: Partial<Demand> = { steer: 1, throttle: 1, keyboard: false };
+  let loudest = 0;
+  for (let i = 0; i < 300; i++) {
+    drive.step(slide);
+    loudest = Math.max(loudest, listen(drive).squeal);
+  }
+  assert.ok(loudest > 0.6, `${loudest} in a slide`);
+  assert.equal(listen(drive, 4).squeal, 0, "grass doesn't squeal");
+  assert.ok(listen(drive, 4).grass > 0 && listen(drive, 0).grass === 0);
+});
+
+test("wind takes over at speed", () => {
+  const drive = new Drive();
+  drive.hold({ throttle: 1 }, 1);
+  const slow = listen(drive).wind;
+  drive.hold({ throttle: 1 }, 5);
+  assert.ok(listen(drive).wind > 6 * slow);
+});
+
+test("every level stays in range, whatever the car is doing", () => {
+  const drive = new Drive();
+  for (let i = 0; i < 4000; i++) {
+    drive.step({
+      throttle: i % 700 < 400 ? 1 : 0,
+      brake: i % 900 > 700 ? 1 : 0,
+      steer: Math.sin(i / 90),
+      keyboard: i % 2000 < 1000,
+    });
+    const { turns, ...levels } = listen(drive, i % 5);
+    assert.ok(Number.isFinite(turns) && turns >= 0);
+    for (const [name, level] of Object.entries(levels)) {
+      assert.ok(level >= 0 && level <= 1, `${name} is ${level}`);
+    }
+  }
+});
+
+test("only barriers knock, however hard the car is driven", () => {
+  const drive = new Drive();
+  for (let i = 0; i < 4000; i++) {
+    const before = drive.state;
+    drive.step({
+      throttle: i % 700 < 450 ? 1 : 0,
+      brake: i % 700 > 550 ? 1 : 0,
+      steer: i % 500 < 250 ? 1 : -1,
+      keyboard: false,
+    });
+    assert.equal(knockOf(before, drive.state), 0);
+  }
+
+  const sim = new Sim(JSON.stringify(spec));
+  const walls = new Float64Array([30, -20, 30, 20]);
+  sim.setWalls(box.front, box.back, box.side, walls);
+  let [last, hardest] = [readState(sim.state(), box.front), 0];
+  for (let i = 0; i < 1200; i++) {
+    sim.step(1, 0, 0, 1);
+    const now = readState(sim.state(), box.front);
+    hardest = Math.max(hardest, knockOf(last, now));
+    last = now;
+  }
+  assert.ok(hardest > 0.8, `${hardest} into a wall at speed`);
+});

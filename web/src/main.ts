@@ -13,6 +13,7 @@ import type { Store } from "./saved-list.ts";
 import { TrackScene } from "./scene.ts";
 import { mountSettings } from "./settings.ts";
 import { Setups } from "./setups.ts";
+import { mountSound } from "./sound.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 import { mountTracks } from "./track-picker.ts";
 import { KARI, TRACKS } from "./tracks.ts";
@@ -72,6 +73,7 @@ try {
 
   let driven = setups.current;
   const pace = new Pace(() => graphics.use("light"));
+  const sound = mountSound(store);
   const game = new Game(
     driven,
     KARI,
@@ -81,6 +83,7 @@ try {
       dash: new Dash(dash),
       run: new RunPanel(timer, new BestTimes(store)),
       map,
+      sound,
       onFrame: (speed, seconds) => {
         panels.update(speed, seconds);
         pace.see(seconds);
@@ -108,6 +111,7 @@ try {
     pace.forget();
   });
   help.append(
+    sound.element,
     graphics.element,
     make(
       "div",
@@ -142,8 +146,10 @@ try {
   addEventListener("keydown", (event) => {
     const isTyping = event.target instanceof HTMLInputElement;
     const isBusy = dialog.open || wheelDialog.open || designer.open;
-    if (event.code !== "KeyH" || event.repeat || isTyping || isBusy) return;
-    if (!event.ctrlKey && !event.metaKey && !event.altKey) panels.toggleAll();
+    if (event.repeat || isTyping || isBusy) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === "KeyH") panels.toggleAll();
+    if (event.code === "KeyM") sound.toggle();
   });
 
   const wheel = loadWheel(store);
