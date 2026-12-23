@@ -15,7 +15,7 @@ Outlap is a browser racing game for Formula Student cars and go-karts. Bring the
 
 **What is only planned:** a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
-![A red car with a tall rear wing at 117 km/h on the start straight of a sunny circuit, past a row of yellow garages. The tarmac is worn and marked by tyres, and blurs towards the edges. A timer reads 3.47 seconds and a map shows where the car is.](docs/driving.jpg)
+![A red car with a tall rear wing at 117 km/h on the start straight of a sunny circuit, past a row of yellow garages. The tarmac is worn and marked by tyres, and blurs towards the edges. A timer shows the lap and a map shows where the car is.](docs/driving.jpg)
 
 ## Run it
 
@@ -66,7 +66,7 @@ In a race, menus make way once you set off, and come back when you stop or move 
 
 ### The driver's view
 
-![The view from the seat of a red race car at 135 km/h. Hands in red racing gloves hold a carbon steering wheel, with coloured buttons and dials round a screen that shows the speed, the gear, the lap time and four tyres. Yellow springs lie across the nose, and the start straight blurs past.](docs/driver-view.jpg)
+![The view from the seat of a red race car on the start straight. Hands in red racing gloves hold a carbon steering wheel, with coloured buttons and dials round a screen that shows the speed, the gear, the lap time and four tyres. Yellow springs lie across the nose, and the start straight blurs past.](docs/driver-view.jpg)
 
 The steering wheel turns with the front wheels, and the driver's arms go with it. Its screen is live:
 
@@ -86,7 +86,7 @@ There are no recordings. [sound.ts](web/src/sound.ts) makes every sound from wha
 
 **Kari Motor Speedway** is the circuit near Coimbatore as it has been since its 2020 rebuild. [kari.json](tracks/kari.json) holds its shape, measured from satellite imagery (Esri World Imagery) by following both painted edge lines all the way round. It comes to 2220 m, and the FIA's list of circuits says 2.2 km. The kerbs, runoffs, pit lane, grid, barriers and buildings were read off the same picture.
 
-![Two pictures side by side: a superkart going round a hairpin lined with red and white tyres, and an electric kart crossing painted bands on the way into a bend lined with black and yellow ones.](docs/kart-tracks.jpg)
+![Two pictures side by side: a blue superkart going into a hairpin with a black and white kerb, and an amber electric kart turning in past a yellow and white kerb, with walls of black and yellow tyres ahead.](docs/kart-tracks.jpg)
 
 **Meco Kartopia** and **Aruani Grid** are kart tracks in Bengaluru, measured the same way.
 
@@ -101,7 +101,7 @@ None of the three is exact in every way. The ground is flat, while the real ones
 
 ## The karts
 
-![An amber electric kart with an angular nose and two fans at the back, next to a blue superkart with full bodywork, a rear wing and two fat exhaust pipes.](docs/karts.jpg)
+![An amber electric kart with an angular nose, next to a blue superkart with full bodywork and a rear wing. The sky is reflected in the paint of both.](docs/karts.jpg)
 
 The **electric kart** has a choice of motors from 4.8 to 20 kW. The **superkart** runs on two-strokes, from 60 cc up to a 250 cc twin that reaches 230 km/h. Both are our own designs, built by [make-karts.ts](web/tools/make-karts.ts). After changing it, run `npm run karts` from `web`.
 
@@ -109,7 +109,7 @@ A kart isn't a small car. It has no differential, so both rear wheels turn toget
 
 ## Bring your own car
 
-![The page for fitting a car. The wheels of a red car are marked in yellow, and an arrow on the ground points out of its nose. Beside it are buttons to turn it, and boxes for its name, wheelbase and weight.](docs/fitting.png)
+![The page for fitting a car. The wheels of a red car are marked in yellow, and an arrow on the ground points out of its nose. Beside it are buttons to turn it, and boxes for its name, wheelbase and weight.](docs/fitting.jpg)
 
 On the Car page, press "Bring your own car" and choose a GLB file. Blender and many CAD programs can save one. The game turns the car the right way up, finds its wheels and works out the units, whichever way it was drawn. Check that the wheels are yellow and that the arrow points out of the nose, fill in the wheelbase and the weight, and drive.
 
@@ -142,11 +142,11 @@ Blue cones go on the left, yellow on the right, and big orange ones at the start
 
 ## The car
 
-![The Car page. On the left are paint colours and a list of engines, with the 600 cc four chosen. On the right is the car in blue, parked in front of the pits.](docs/garage.png)
+![The Car page. On the left are paint colours and a list of engines, with the 600 cc four chosen. On the right is the car in blue, parked in front of the pits.](docs/garage.jpg)
 
 The engines are typical of what teams use, from a 390 cc single to a 700 cc twin, breathing through the 20 mm restrictor the rules ask for. They have no brand names, and their numbers are estimates, not measurements. Each brings its own gearbox and weight. They are listed in [engines.ts](web/src/engines.ts).
 
-![The car from the front: a deep red, crease-folded body with white slashes, a wide front wing, yellow springs across the nose and a driver in a yellow helmet.](docs/car.png)
+![The car from the front: a glossy deep red body with white slashes, a wide front wing, yellow springs across the nose, lettered tyres and a driver in a yellow helmet.](docs/car.jpg)
 
 The car is our own design, not a copy of a real one. [make-car.ts](web/tools/make-car.ts) builds it from code and writes [outlap-one.glb](assets/cars/outlap-one.glb), which opens in Blender and other 3D tools. After changing the script, run `npm run car` from `web`.
 

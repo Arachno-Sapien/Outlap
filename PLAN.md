@@ -178,10 +178,12 @@ Asked for in December 2026, because the game looked like a toy. Kari's start str
 - [x] Lacquer, carbon, panel gaps, fasteners and lettered tyres on the Formula Student car
 - [x] Gloves with fingers and seams, and wrists that bend
 - [x] Blur, shake, smoke and dust. No blur or shake for players who ask for less motion
-- [ ] The style judged by driving it
-- [ ] Curved panels, gaps and fasteners on the two karts. They already have the gloves and materials
-- [ ] Meco, Aruani and the cone tracks looked over corner by corner. They already have the materials
-- [ ] New pictures for the rest of the README
+- [x] The style judged by driving it, in December 2026. It turned up sleeves that came out of the gloves at full lock, which is fixed
+- [x] Curved panels, joints and fasteners on the two karts
+- [x] Meco and Aruani looked over all the way round
+- [x] Cone tracks, players' own too, on a fenced test ground as big as the track
+- [x] New pictures for the README
+- [ ] Reviewed by someone who hasn't seen it before
 
 Done when every track and car looks as finished as Kari's start straight, and a weak laptop still holds 60 frames a second on light.
 

@@ -47,7 +47,7 @@ const HALF: Point2[] = [
 ];
 
 /** The same shape in a colour of its own, which only "switches" have. */
-function tinted(colour: string, shape: BufferGeometry): BufferGeometry {
+export function tinted(colour: string, shape: BufferGeometry): BufferGeometry {
   const plain = shape.index ? shape.toNonIndexed() : shape;
   const { r, g, b } = new Color(colour);
   const count = plain.getAttribute("position").count;

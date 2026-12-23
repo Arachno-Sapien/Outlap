@@ -29,6 +29,7 @@ import {
   facing,
   Hull,
   logo,
+  mirrored,
   mix,
   Part,
   type Placing,
@@ -46,7 +47,7 @@ import {
   wing,
   writeCar,
 } from "./build.ts";
-import { makeSteeringWheel } from "./steering-wheel.ts";
+import { makeSteeringWheel, tinted } from "./steering-wheel.ts";
 
 // ------------------------------------------------------------- flat bodywork
 
@@ -452,18 +453,21 @@ function makeElectric(): Part {
       stud(sideFace(3), across, 0.8),
     );
   }
-  body.both(
-    "marking",
-    tube(
-      [
-        [-0.32, 0.36, 0.22],
-        [-0.38, 0.36, 0.22],
-        [-0.43, 0.31, 0.2],
-        [-0.46, 0.24, 0.19],
-      ],
-      0.009,
-      14,
-    ),
+  // Orange is the colour of high voltage, whatever the kart is painted.
+  const cable = tube(
+    [
+      [-0.32, 0.36, 0.22],
+      [-0.38, 0.36, 0.22],
+      [-0.43, 0.31, 0.2],
+      [-0.46, 0.24, 0.19],
+    ],
+    0.009,
+    14,
+  );
+  body.add(
+    "switches",
+    tinted("#f0640a", cable),
+    tinted("#f0640a", mirrored(cable)),
   );
   body.both(
     "carbon",
