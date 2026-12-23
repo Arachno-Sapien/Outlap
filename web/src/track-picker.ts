@@ -16,6 +16,9 @@ import type { Track } from "./track.ts";
 
 const ABOUT: Record<string, string> = {
   kari: "2.2 km near Coimbatore, India. Lap after lap.",
+  meco: "A 1.1 km kart track in Bengaluru, India. Long straights and hairpins.",
+  aruani:
+    "A 900 m kart track in Bengaluru, India. Wide, with fourteen corners.",
   skidpad: "Two laps each way round a figure of eight.",
   acceleration: "75 m, flat out.",
   autocross: "456 m of cones, with a slalom and a hairpin.",

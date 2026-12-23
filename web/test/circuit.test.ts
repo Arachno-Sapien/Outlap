@@ -12,12 +12,15 @@ import {
   type Point,
   type Track,
 } from "../src/track.ts";
-import { KARI, TRACKS } from "../src/tracks.ts";
+import { ARUANI, KARI, MECO, TRACKS } from "../src/tracks.ts";
 import { box, driveAlong, KARTS } from "./drive.ts";
 
+const CIRCUITS = [KARI, MECO, ARUANI];
 const circuit = KARI.circuit as Circuit;
 const middle = KARI.middle as Point[];
-const round = [...middle, ...middle.slice(0, 40)];
+/** Once round by the middle, and a little further. */
+const roundOf = ({ middle = [] }: Track) => [...middle, ...middle.slice(0, 40)];
+const round = roundOf(KARI);
 const near = (actual: number, wanted: number, within: number) =>
   assert.ok(Math.abs(actual - wanted) <= within, `${actual}, not ${wanted}`);
 
@@ -61,34 +64,52 @@ test("the car starts on pole, 2 m behind the line and on the right", () => {
   assert.ok(line.left.y > line.right.y);
 });
 
-test("following the road crosses every gate in order", () => {
-  const crossed: number[] = [];
-  // From just behind the line, all the way round and over it again.
-  const line = [...middle.slice(-3), ...middle, ...middle.slice(0, 3)];
-  for (let i = 1; i < line.length; i++) {
-    KARI.gates.slice(0, -1).forEach((gate, index) => {
-      if (crossing(gate, line[i - 1] as Point, line[i] as Point)) {
-        crossed.push(index);
-      }
-    });
-  }
-  const gates = [...KARI.gates.keys()].slice(0, -1);
-  assert.deepEqual(crossed, [...gates, 0]);
-});
+for (const track of CIRCUITS) {
+  const { name, gates, lanes, middle = [] } = track;
+  const walls = [...(track.barriers ?? []), ...(track.tyres ?? [])];
 
-test("no barrier stands on the track, and there are no holes in the main two", () => {
-  const barriers = KARI.barriers as Point[][];
-  for (const line of barriers) {
-    for (const point of line) {
-      const off = KARI.lanes.reduce(
+  test(`${name}: following the road crosses every gate in order`, () => {
+    const crossed: number[] = [];
+    // From just behind the line, all the way round and over it again.
+    const line = [...middle.slice(-3), ...middle, ...middle.slice(0, 3)];
+    for (let i = 1; i < line.length; i++) {
+      gates.slice(0, -1).forEach((gate, index) => {
+        if (crossing(gate, line[i - 1] as Point, line[i] as Point)) {
+          crossed.push(index);
+        }
+      });
+    }
+    assert.deepEqual(crossed, [...[...gates.keys()].slice(0, -1), 0]);
+  });
+
+  test(`${name}: no barrier stands on the track or cuts across it`, () => {
+    for (const point of walls.flat()) {
+      const off = lanes.reduce(
         (least, lane) =>
           Math.min(least, distanceTo(lane.line, point) - lane.halfWidth),
         Number.POSITIVE_INFINITY,
       );
-      assert.ok(off > 0.9, `a barrier ${off.toFixed(2)} m from the edge`);
+      assert.ok(
+        off > 0.9,
+        `a barrier ${off.toFixed(2)} m from the edge at ${point.x.toFixed()}, ${point.y.toFixed()}`,
+      );
     }
-  }
-  for (const line of barriers.slice(0, 2)) {
+    const round = roundOf(track);
+    const pieces = walls.flatMap((line) =>
+      line.slice(1).map((to, i) => [line[i] as Point, to] as const),
+    );
+    for (let i = 1; i < round.length; i++) {
+      const [a, b] = [round[i - 1] as Point, round[i] as Point];
+      for (const [left, right] of pieces) {
+        assert.equal(crossing({ left, right }, a, b), undefined);
+        assert.equal(crossing({ left: right, right: left }, a, b), undefined);
+      }
+    }
+  });
+}
+
+test("there are no holes in the two barriers round Kari", () => {
+  for (const line of (KARI.barriers as Point[][]).slice(0, 2)) {
     line.slice(1).forEach((point, i) => {
       const last = line[i] as Point;
       const gap = Math.hypot(point.x - last.x, point.y - last.y);
@@ -97,16 +118,11 @@ test("no barrier stands on the track, and there are no holes in the main two", (
   }
 });
 
-test("barriers never cut across the road", () => {
-  const walls = (KARI.barriers as Point[][]).flatMap((line) =>
-    line.slice(1).map((to, i) => [line[i] as Point, to] as const),
-  );
-  for (let i = 1; i < round.length; i++) {
-    const [a, b] = [round[i - 1] as Point, round[i] as Point];
-    for (const [left, right] of walls) {
-      assert.equal(crossing({ left, right }, a, b), undefined);
-      assert.equal(crossing({ left: right, right: left }, a, b), undefined);
-    }
+test("the kart tracks are inside a fence that goes all the way round", () => {
+  for (const { name, barriers = [], middle = [] } of [MECO, ARUANI]) {
+    const [fence = []] = barriers;
+    assert.deepEqual(fence.at(-1), fence[0], name);
+    for (const place of middle) assert.ok(isInside(fence, place), name);
   }
 });
 
@@ -189,24 +205,74 @@ test("grass is only where there is no road, runoff or pit lane", () => {
 });
 
 test("kerbs grip like the road, not like the grass behind them", () => {
-  const lap = new Lap(circuit);
-  const origin = KARI.origin as Point & { heading: number };
-  const [cos, sin] = [Math.cos(origin.heading), Math.sin(origin.heading)];
-  const isPaved = ({ x, y }: Point) => {
-    // The track is stored as seen from the start.
-    const [dx, dy] = [x - origin.x, y - origin.y];
-    const place = { x: dx * cos + dy * sin, y: dy * cos - dx * sin };
-    return KARI.paved?.some((area) => isInside(area, place)) ?? false;
-  };
-  for (const [from, to, side] of circuit.kerbs) {
-    for (const at of lap.steps(from + 1, to - 1, 5)) {
-      const place = lap.beside(at, side, 0.5);
-      assert.ok(
-        isPaved(place),
-        `the kerb at ${at.toFixed(0)} m on the ${side}`,
-      );
+  for (const { name, circuit, origin, paved } of CIRCUITS) {
+    assert.ok(circuit && origin);
+    const lap = new Lap(circuit);
+    const [cos, sin] = [Math.cos(origin.heading), Math.sin(origin.heading)];
+    const isPaved = ({ x, y }: Point) => {
+      // The track is stored as seen from the start.
+      const [dx, dy] = [x - origin.x, y - origin.y];
+      const place = { x: dx * cos + dy * sin, y: dy * cos - dx * sin };
+      return paved?.some((area) => isInside(area, place)) ?? false;
+    };
+    for (const [from, to, side] of circuit.kerbs) {
+      for (const at of lap.steps(from + 1, to - 1, 5)) {
+        assert.ok(
+          isPaved(lap.beside(at, side, 0.5)),
+          `${name}: the kerb at ${at.toFixed(0)} m on the ${side}`,
+        );
+      }
     }
   }
+});
+
+/** How far each bend of more than 30 degrees turns, in order. Left is positive. */
+function bends({ circuit }: Track): number[] {
+  const lap = new Lap(circuit as Circuit);
+  const found: number[] = [];
+  let turned = 0;
+  const places = lap.steps(0, lap.length, 2);
+  places.slice(1).forEach((at, i) => {
+    const change = lap.at(at).heading - lap.at(places[i] as number).heading;
+    const bend = Math.atan2(Math.sin(change), Math.cos(change));
+    // Anything wider than a 60 m radius is a straight, and ends the bend.
+    const isBend = Math.abs(bend) > 2 / 60;
+    if (turned !== 0 && (!isBend || bend * turned < 0)) {
+      found.push((turned * 180) / Math.PI);
+      turned = 0;
+    }
+    if (isBend) turned += bend;
+  });
+  // The last one can go on right up to the line.
+  found.push((turned * 180) / Math.PI);
+  return found.filter((turn) => Math.abs(turn) > 30);
+}
+const sides = (turns: number[]) =>
+  turns.map((turn) => (turn > 0 ? "L" : "R")).join("");
+
+test("Meco Kartopia has the corners its record holder describes", () => {
+  // redbull.com, May 2020: "Turn 6 is a blind left. Turn 7 is a right", and so
+  // on, with hairpins at 2, 4, 5, 9 and 10 and a hard right to end the lap.
+  const turns = bends(MECO);
+  assert.equal(sides(turns), "RRLLRLRRRLLR");
+  const isHairpin = (turn: number) => Math.abs(turn) > 150;
+  assert.deepEqual(
+    turns.flatMap((turn, i) => (isHairpin(turn) ? [i + 1] : [])),
+    [2, 4, 5, 9, 10],
+  );
+  // The circuit gives 1.2 km, along a line nobody has published.
+  near(new Lap(MECO.circuit as Circuit).length, 1200, 60);
+});
+
+test("Aruani Grid has the corners and the width on its own map", () => {
+  // Its map numbers 14 corners, 5 to the right and 9 to the left, and says 9 m.
+  const all = sides(bends(ARUANI));
+  assert.equal(all, "LLRRLLLRRLLLRL");
+  const circuit = ARUANI.circuit as Circuit;
+  const widths = circuit.line.map(([, , left, right]) => left + right);
+  near(widths.reduce((sum, width) => sum + width) / widths.length, 9, 0.2);
+  // It also says 1 km, but that is further than the middle of the road goes.
+  near(new Lap(circuit).length, 896, 10);
 });
 
 test("Kari can be driven for a whole lap without leaving the road", () => {
@@ -218,14 +284,17 @@ test("Kari can be driven for a whole lap without leaving the road", () => {
   near(run.result ?? 0, 85, 25);
 });
 
-test("both karts get round Kari without leaving the road", () => {
-  for (const kart of KARTS) {
-    const run = new Run(KARI, boxOf(kart));
-    const line = [...middle.slice(-4), ...round];
-    const slide = driveAlong(line, run, 9, kart);
-    console.log(`${kart.name} at Kari: ${run.result?.toFixed(1)} s`);
-    assert.equal(run.offCourse, 0, kart.name);
-    assert.ok(slide < 0.3, `${kart.name}: ${slide} rad sideways`);
+test("both karts get round every circuit without leaving the road", () => {
+  for (const track of CIRCUITS) {
+    for (const kart of KARTS) {
+      const run = new Run(track, boxOf(kart));
+      const line = [...(track.middle ?? []).slice(-4), ...roundOf(track)];
+      const slide = driveAlong(line, run, 9, kart);
+      const what = `${kart.name} at ${track.name}`;
+      console.log(`${what}: ${run.result?.toFixed(1)} s`);
+      assert.equal(run.offCourse, 0, what);
+      assert.ok(slide < 0.3, `${what}: ${slide} rad sideways`);
+    }
   }
 });
 
