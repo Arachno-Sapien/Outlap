@@ -206,14 +206,14 @@ const limb = (from: Point3, to: Point3, radius: number) => [
 ];
 
 /** Puts the parts together under the names that the game looks for. */
-function assemble(
+async function assemble(
   name: string,
   body: Part,
   spec: typeof ev | typeof cv,
   wheels: { front: Part; rear: Part; radii: [front: number, rear: number] },
   column: Point3,
   driver: Pick<Parameters<typeof addDriver>[2], "eyes" | "elbow">,
-): Group {
+): Promise<Group> {
   const { wheelbase, track_front, track_rear } = spec.chassis;
   const kart = new Group();
   kart.name = name;
@@ -239,7 +239,7 @@ function assemble(
   );
   holder.add(steeringWheel);
   kart.add(holder);
-  addDriver(kart, steeringWheel, {
+  await addDriver(kart, steeringWheel, {
     ...driver,
     radius: 0.034,
   });
@@ -975,7 +975,7 @@ function makeSuperkart(): Part {
 // ------------------------------------------------------------------ writing
 
 // The rear tyres are bigger. The physics works with the size in between.
-const electric = assemble(
+const electric = await assemble(
   "Electric_Kart",
   makeElectric(),
   ev,
@@ -989,7 +989,7 @@ const electric = assemble(
 );
 await writeCar(electric, "kart-electric.glb");
 
-const superkart = assemble(
+const superkart = await assemble(
   "Superkart",
   makeSuperkart(),
   cv,

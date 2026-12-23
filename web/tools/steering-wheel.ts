@@ -98,10 +98,10 @@ export function makeSteeringWheel(): Part {
     const round: Point3 = [0.0152, 0.0152, 0.0152];
     wheel.add(
       "suit",
-      tube(grip, 0.0152, 32, 14),
+      tube(grip, 0.0152, 18, 12),
       ball(grip[0] as Point3, round, 14),
       ball(grip.at(-1) as Point3, round, 14),
-      tube(bridge, 0.0105, 12, 12),
+      tube(bridge, 0.0105, 8, 10),
     );
     // A paddle for the fingers, behind the plate.
     const paddle: Point2[] = [

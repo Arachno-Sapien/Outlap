@@ -63,138 +63,152 @@ const tubSection = (
   points: [[0, floor[1]], floor, waist, shoulder, top, [0, spine]],
 });
 
-const nose = new Hull([
-  tubSection(
-    1.49,
-    [0.03, 0.185],
-    [0.05, 0.2],
-    [0.05, 0.215],
-    [0.034, 0.228],
-    0.232,
-  ),
-  tubSection(
-    1.46,
-    [0.052, 0.165],
-    [0.082, 0.195],
-    [0.08, 0.228],
-    [0.055, 0.25],
-    0.256,
-  ),
-  tubSection(
-    1.3,
-    [0.085, 0.125],
-    [0.128, 0.19],
-    [0.122, 0.27],
-    [0.082, 0.315],
-    0.325,
-  ),
-  tubSection(
-    1.05,
-    [0.12, 0.095],
-    [0.168, 0.2],
-    [0.158, 0.335],
-    [0.108, 0.395],
-    0.41,
-  ),
-  tubSection(
-    0.775,
-    [0.15, 0.08],
-    [0.2, 0.215],
-    [0.188, 0.395],
-    [0.132, 0.465],
-    0.482,
-  ),
-  tubSection(
-    0.5,
-    [0.17, 0.07],
-    [0.24, 0.225],
-    [0.226, 0.45],
-    [0.16, 0.54],
-    0.56,
-  ),
-  tubSection(
-    0.3,
-    [0.18, 0.065],
-    [0.275, 0.235],
-    [0.262, 0.485],
-    [0.195, 0.595],
-    0.622,
-  ),
-]);
-const cockpit = new Hull([
-  tubSection(
-    0.3,
-    [0.18, 0.065],
-    [0.275, 0.235],
-    [0.262, 0.485],
-    [0.195, 0.595],
-    0.622,
-  ),
-  tubSection(
-    0.05,
-    [0.19, 0.06],
-    [0.3, 0.245],
-    [0.292, 0.47],
-    [0.232, 0.55],
-    0.55,
-  ),
-  tubSection(
-    -0.2,
-    [0.19, 0.06],
-    [0.305, 0.25],
-    [0.3, 0.46],
-    [0.248, 0.525],
-    0.525,
-  ),
-  tubSection(
-    -0.38,
-    [0.185, 0.06],
-    [0.285, 0.25],
-    [0.275, 0.46],
-    [0.225, 0.53],
-    0.53,
-  ),
-]);
-const tail = new Hull([
-  tubSection(
-    -0.38,
-    [0.185, 0.06],
-    [0.285, 0.25],
-    [0.275, 0.46],
-    [0.165, 0.6],
-    0.64,
-  ),
-  tubSection(
-    -0.55,
-    [0.17, 0.075],
-    [0.235, 0.24],
-    [0.222, 0.42],
-    [0.13, 0.545],
-    0.585,
-  ),
-  tubSection(
-    -0.775,
-    [0.145, 0.11],
-    [0.18, 0.23],
-    [0.165, 0.365],
-    [0.095, 0.46],
-    0.49,
-  ),
-  tubSection(
-    -0.98,
-    [0.1, 0.17],
-    [0.12, 0.235],
-    [0.108, 0.31],
-    [0.062, 0.365],
-    0.38,
-  ),
-]);
+/** How far painted panels bulge, as a share of their width. */
+const CROWN = 0.075;
+
+const nose = new Hull(
+  [
+    tubSection(
+      1.49,
+      [0.03, 0.185],
+      [0.05, 0.2],
+      [0.05, 0.215],
+      [0.034, 0.228],
+      0.232,
+    ),
+    tubSection(
+      1.46,
+      [0.052, 0.165],
+      [0.082, 0.195],
+      [0.08, 0.228],
+      [0.055, 0.25],
+      0.256,
+    ),
+    tubSection(
+      1.3,
+      [0.085, 0.125],
+      [0.128, 0.19],
+      [0.122, 0.27],
+      [0.082, 0.315],
+      0.325,
+    ),
+    tubSection(
+      1.05,
+      [0.12, 0.095],
+      [0.168, 0.2],
+      [0.158, 0.335],
+      [0.108, 0.395],
+      0.41,
+    ),
+    tubSection(
+      0.775,
+      [0.15, 0.08],
+      [0.2, 0.215],
+      [0.188, 0.395],
+      [0.132, 0.465],
+      0.482,
+    ),
+    tubSection(
+      0.5,
+      [0.17, 0.07],
+      [0.24, 0.225],
+      [0.226, 0.45],
+      [0.16, 0.54],
+      0.56,
+    ),
+    tubSection(
+      0.3,
+      [0.18, 0.065],
+      [0.275, 0.235],
+      [0.262, 0.485],
+      [0.195, 0.595],
+      0.622,
+    ),
+  ],
+  CROWN,
+  [1.49],
+);
+const cockpit = new Hull(
+  [
+    tubSection(
+      0.3,
+      [0.18, 0.065],
+      [0.275, 0.235],
+      [0.262, 0.485],
+      [0.195, 0.595],
+      0.622,
+    ),
+    tubSection(
+      0.05,
+      [0.19, 0.06],
+      [0.3, 0.245],
+      [0.292, 0.47],
+      [0.232, 0.55],
+      0.55,
+    ),
+    tubSection(
+      -0.2,
+      [0.19, 0.06],
+      [0.305, 0.25],
+      [0.3, 0.46],
+      [0.248, 0.525],
+      0.525,
+    ),
+    tubSection(
+      -0.38,
+      [0.185, 0.06],
+      [0.285, 0.25],
+      [0.275, 0.46],
+      [0.225, 0.53],
+      0.53,
+    ),
+  ],
+  CROWN,
+);
+const tail = new Hull(
+  [
+    tubSection(
+      -0.38,
+      [0.185, 0.06],
+      [0.285, 0.25],
+      [0.275, 0.46],
+      [0.165, 0.6],
+      0.64,
+    ),
+    tubSection(
+      -0.55,
+      [0.17, 0.075],
+      [0.235, 0.24],
+      [0.222, 0.42],
+      [0.13, 0.545],
+      0.585,
+    ),
+    tubSection(
+      -0.775,
+      [0.145, 0.11],
+      [0.18, 0.23],
+      [0.165, 0.365],
+      [0.095, 0.46],
+      0.49,
+    ),
+    tubSection(
+      -0.98,
+      [0.1, 0.17],
+      [0.12, 0.235],
+      [0.108, 0.31],
+      [0.062, 0.365],
+      0.38,
+    ),
+  ],
+  CROWN,
+  [-0.98],
+);
 
 const [KEEL, SILL, SIDE, SHOULDER, DECK] = [0, 1, 2, 3, 4];
 for (const hull of [nose, cockpit, tail]) {
   body.both("carbon", hull.panel(KEEL), hull.panel(SILL));
-  body.both("crimson", hull.panel(SIDE), hull.panel(SHOULDER));
-  if (hull !== cockpit) body.both("crimson", hull.panel(DECK));
+  body.both("crimson", hull.panel(SIDE, 22, 4), hull.panel(SHOULDER, 22, 4));
+  if (hull !== cockpit) body.both("crimson", hull.panel(DECK, 22, 4));
 }
 body.both("crimson", nose.end(nose.to, 1, 6));
 body.both("carbon", tail.end(tail.from, -1, 6));
@@ -240,6 +254,24 @@ body.add(
     0.013,
   ),
 );
+
+// The gaps where the nose, the tub and the engine cover come apart, and the
+// quarter-turn fasteners that hold them together.
+for (const [hull, x, panels] of [
+  [nose, 1.02, [SIDE, SHOULDER, DECK]],
+  [nose, 0.44, [SIDE, SHOULDER, DECK]],
+  [cockpit, -0.31, [SIDE, SHOULDER]],
+  [tail, -0.68, [SIDE, SHOULDER, DECK]],
+] as [Hull, number, number[]][]) {
+  for (const index of panels) {
+    body.both("visor", hull.gap(index, x));
+    body.both(
+      "metal",
+      hull.stud(index, x - 0.018, 0.28),
+      hull.stud(index, x - 0.018, 0.76),
+    );
+  }
+}
 
 // Paint: slashes that lean back, and a spear down the middle of the nose.
 for (const [from, to] of [
@@ -298,40 +330,52 @@ const podSection = (x: number, inner: number, points: Point2[]): Section => ({
     [inner, (points.at(-1)?.[1] ?? 0) + 0.02],
   ],
 });
-const pod = new Hull([
-  podSection(0.24, 0.24, [
-    [0.43, 0.13],
-    [0.545, 0.215],
-    [0.535, 0.345],
-    [0.44, 0.415],
-  ]),
-  podSection(0.05, 0.24, [
-    [0.42, 0.115],
-    [0.565, 0.205],
-    [0.55, 0.335],
-    [0.45, 0.405],
-  ]),
-  podSection(-0.2, 0.2, [
-    [0.38, 0.105],
-    [0.525, 0.19],
-    [0.505, 0.3],
-    [0.41, 0.37],
-  ]),
-  podSection(-0.48, 0.14, [
-    [0.27, 0.1],
-    [0.36, 0.17],
-    [0.345, 0.25],
-    [0.28, 0.305],
-  ]),
-  podSection(-0.62, 0.12, [
-    [0.2, 0.11],
-    [0.25, 0.165],
-    [0.24, 0.22],
-    [0.2, 0.26],
-  ]),
-]);
+const pod = new Hull(
+  [
+    podSection(0.24, 0.24, [
+      [0.43, 0.13],
+      [0.545, 0.215],
+      [0.535, 0.345],
+      [0.44, 0.415],
+    ]),
+    podSection(0.05, 0.24, [
+      [0.42, 0.115],
+      [0.565, 0.205],
+      [0.55, 0.335],
+      [0.45, 0.405],
+    ]),
+    podSection(-0.2, 0.2, [
+      [0.38, 0.105],
+      [0.525, 0.19],
+      [0.505, 0.3],
+      [0.41, 0.37],
+    ]),
+    podSection(-0.48, 0.14, [
+      [0.27, 0.1],
+      [0.36, 0.17],
+      [0.345, 0.25],
+      [0.28, 0.305],
+    ]),
+    podSection(-0.62, 0.12, [
+      [0.2, 0.11],
+      [0.25, 0.165],
+      [0.24, 0.22],
+      [0.2, 0.26],
+    ]),
+  ],
+  CROWN * 0.7,
+  [0.24, -0.62],
+);
 body.both("carbon", pod.panel(0), pod.panel(1));
-body.both("crimson", pod.panel(2), pod.panel(3), pod.panel(4));
+body.both("crimson", ...[2, 3, 4].map((index) => pod.panel(index, 22, 4)));
+for (const index of [2, 3, 4]) {
+  body.both("visor", pod.gap(index, -0.3));
+  body.both(
+    "metal",
+    pod.stud(index, -0.318, 0.3),
+    pod.stud(index, -0.318, 0.75),
+  );
+}
 body.both("carbon", pod.end(pod.from, -1, 6));
 // The inlet: a dark mouth with a lip round it and three blades across.
 const mouth = Array.from({ length: 6 }, (_, i) => pod.crease(i, 0.24));
@@ -669,7 +713,7 @@ function damper(from: Point3, to: Point3): void {
       .add(up.clone().multiplyScalar(0.023 * Math.sin(angle)))
       .toArray() as Point3;
   });
-  body.add("marking", tube(coil, 0.0042, turns * 14, 6));
+  body.add("marking", tube(coil, 0.0042, turns * 11, 5));
 }
 
 const UPRIGHT = track_front / 2 - 0.1;
@@ -857,7 +901,7 @@ const steeringWheel = makeSteeringWheel().build(
 );
 column.add(steeringWheel);
 car.add(column);
-addDriver(car, steeringWheel, {
+await addDriver(car, steeringWheel, {
   eyes: [HEAD[0] + 0.06, 0, HEAD[2] + 0.02],
   elbow: [0.0, 0.205, 0.5],
   radius: 0.036,

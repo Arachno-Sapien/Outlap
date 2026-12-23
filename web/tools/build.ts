@@ -7,6 +7,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   ExtrudeGeometry,
@@ -18,7 +19,6 @@ import {
   Quaternion,
   Shape,
   SphereGeometry,
-  TorusGeometry,
   TubeGeometry,
   Vector2,
   Vector3,
@@ -28,6 +28,7 @@ import {
   mergeGeometries,
   mergeVertices,
 } from "three/addons/utils/BufferGeometryUtils.js";
+import { addGlove, sleeve } from "./glove.ts";
 
 export type Point3 = [x: number, y: number, z: number];
 export type Point2 = [number, number];
@@ -45,14 +46,14 @@ const glowing = (color: number) =>
   });
 
 export const MATERIALS = {
-  crimson: material(0x8f0a1f, 0.3, 0.15),
+  crimson: material(0x8f0a1f, 0.3),
   carbon: material(0x131518, 0.42, 0.25),
   chalk: material(0xf3f1ea, 0.45),
   marking: material(0xffc21a, 0.45),
   rubber: material(0x16171a, 0.88),
   metal: material(0xaab0b6, 0.32, 0.85),
   gunmetal: material(0x3a3e44, 0.38, 0.8),
-  suit: material(0x24272c, 0.9),
+  suit: material(0x2b2f35, 0.94),
   visor: material(0x08090b, 0.08, 0.5),
   light: glowing(0xfdf6e3),
   tail: glowing(0xff2a1c),
@@ -90,6 +91,16 @@ export class Part {
       });
       const merged = mergeVertices(mergeGeometries(plain), 1e-5);
       merged.applyMatrix4(toGltf);
+      // Which way a surface faces needs half the room of where it is.
+      const facing = merged.getAttribute("normal");
+      merged.setAttribute(
+        "normal",
+        new BufferAttribute(
+          Int16Array.from(facing.array, (value) => Math.round(value * 32767)),
+          3,
+          true,
+        ),
+      );
       const mesh = new Mesh(merged, MATERIALS[colour]);
       mesh.name = `${name}_${colour}`;
       MATERIALS[colour].name = colour;
@@ -294,14 +305,24 @@ export interface Section {
   points: Point2[];
 }
 
+const AHEAD = new Vector3(1, 0, 0);
+
 /** Panels stretched along the car, with a crease wherever two of them meet. */
 export class Hull {
   readonly #xs: number[];
   readonly #sections: Section[];
+  readonly #crown: number;
+  readonly #ends: number[];
 
-  constructor(sections: Section[]) {
+  /**
+   * `crown` is how far the middle of a panel stands out, as a share of its width.
+   * Panels are flat at the places in `ends`, where something else joins on.
+   */
+  constructor(sections: Section[], crown = 0, ends: number[] = []) {
     this.#sections = sections.toSorted((a, b) => a.x - b.x);
     this.#xs = this.#sections.map(({ x }) => x);
+    this.#crown = crown;
+    this.#ends = ends;
   }
 
   get from(): number {
@@ -325,13 +346,28 @@ export class Hull {
 
   /** A point on a panel, `up` of the way from its lower crease, 0 to 1. */
   on(index: number, x: number, up: number): Vector3 {
-    return this.crease(index, x).lerp(this.crease(index + 1, x), up);
+    const [low, high] = [this.crease(index, x), this.crease(index + 1, x)];
+    const across = high.clone().sub(low);
+    const free = Math.min(
+      1,
+      ...this.#ends.map((at) => Math.abs(x - at) / 0.06),
+    );
+    const width = across.length();
+    // A panel that ends in the middle of the car goes level there, or its two
+    // halves would meet in a groove.
+    const isTop = high.y === 0 && high.z > low.z;
+    const most = isTop ? (high.z - low.z) / width : 4 * this.#crown * free;
+    const out = most * up * (1 - up);
+    // As far as the panel is wide, because the cross product is that long.
+    return low.lerp(high, up).add(across.cross(AHEAD).multiplyScalar(out));
   }
 
-  panel(index: number, steps = 36): BufferGeometry {
+  panel(index: number, steps = 36, across = 2): BufferGeometry {
     const rows = Array.from({ length: steps + 1 }, (_, i) => {
       const x = mix(this.to, this.from, i / steps);
-      return [0, 0.5, 1].map((up) => this.on(index, x, up));
+      return Array.from({ length: across + 1 }, (_, k) =>
+        this.on(index, x, k / across),
+      );
     });
     return sheet(rows);
   }
@@ -373,6 +409,30 @@ export class Hull {
       }),
     );
     return sheet(rows, from < to);
+  }
+
+  /** The gap between two parts of the body, across a panel. */
+  gap(index: number, x: number, lean = 0): BufferGeometry {
+    const rows = [0.0016, -0.0016].map((off) =>
+      Array.from({ length: 7 }, (_, k) =>
+        this.#lifted(index, x + off + (lean * k) / 6, k / 6, 0.0012),
+      ),
+    );
+    return sheet(rows);
+  }
+
+  /** The flat head of a fastener on a panel. */
+  stud(index: number, x: number, up: number, radius = 0.0058): BufferGeometry {
+    const middle = this.#lifted(index, x, up, 0.002);
+    const out = middle
+      .clone()
+      .sub(this.on(index, x, up))
+      .normalize();
+    return new CircleGeometry(radius, 9)
+      .applyQuaternion(
+        new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), out),
+      )
+      .translate(...(middle.toArray() as Point3));
   }
 
   /** Just off the panel, so that paint shows on top of it. */
@@ -641,28 +701,6 @@ export function addHelmet(part: Part, head: Point3) {
   }
 }
 
-/** A hand closed round the rim, whose middle is at 0. The rim runs along x. */
-function makeGlove(side: number): Part {
-  const glove = new Part();
-  // Fingers go all the way round it.
-  for (const [i, x] of [-0.027, -0.009, 0.009, 0.026].entries()) {
-    glove.add(
-      "crimson",
-      new TorusGeometry(0.0205, i === 0 ? 0.0085 : 0.0098, 8, 20)
-        .rotateY(Math.PI / 2)
-        .translate(x, 0, 0),
-    );
-  }
-  glove.add(
-    "crimson",
-    // The back of the hand, and the thumb along the rim.
-    ball([-0.002, side * 0.02, 0.01], [0.035, 0.013, 0.02], 16),
-    rod([0.01, side * 0.004, 0.022], [0.045, -side * 0.006, 0.019], 0.0095, 10),
-    ball([0.045, -side * 0.006, 0.019], [0.0095, 0.0095, 0.0095], 10),
-  );
-  return glove;
-}
-
 /** Where the left hand holds the wheel: up, to the left and to the driver. */
 const GRIP: Point3 = [0.004, 0.132, -0.004];
 /** From up, left and towards the driver to glTF's axes on the wheel. */
@@ -686,7 +724,7 @@ interface Driver {
  * The parts of the driver that move. The hands are on the steering wheel and turn
  * with it, and the game points each forearm from its elbow at its hand.
  */
-export function addDriver(
+export async function addDriver(
   car: Group,
   steeringWheel: Group,
   { eyes, elbow, radius }: Driver,
@@ -699,19 +737,28 @@ export function addDriver(
     ["R", -1],
   ] as const) {
     const [x, y, z] = GRIP;
-    const hand = makeGlove(side).build(`Hand_${name}`, TO_WHEEL);
+    const hand = new Group();
+    hand.name = `Hand_${name}`;
     hand.position.copy(v([x, side * y, z]).applyMatrix4(TO_WHEEL));
     steeringWheel.add(hand);
     car.updateMatrixWorld(true);
     const at = place(new Group(), [elbow[0], side * elbow[1], elbow[2]]);
     const reach = hand.getWorldPosition(new Vector3()).sub(at.position);
+    // The glove is made for a left hand, and points at the elbow.
+    const arm = hand
+      .worldToLocal(at.position.clone())
+      .applyMatrix4(TO_WHEEL.clone().invert())
+      .normalize();
+    arm.y *= side;
+    const glove = new Part();
+    await addGlove(glove, arm, (shape) => (side > 0 ? shape : mirrored(shape)));
+    for (const mesh of [...glove.build(hand.name, TO_WHEEL).children]) {
+      hand.add(mesh);
+    }
     // Along z, so that the game can turn and stretch it with ease.
-    const sleeve = new Part().add(
-      "suit",
-      rod([0, 0, 0], [0, 0, reach.length() - 0.02], radius, 14),
-      ball([0, 0, 0], [radius * 1.2, radius * 1.2, radius * 1.2], 14),
-    );
-    const forearm = sleeve.build(`Forearm_${name}`, new Matrix4());
+    const forearm = new Part()
+      .add("suit", sleeve(reach.length() - 0.088, radius))
+      .build(`Forearm_${name}`, new Matrix4());
     forearm.position.copy(at.position);
     forearm.quaternion.setFromUnitVectors(
       new Vector3(0, 0, 1),
