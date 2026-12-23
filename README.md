@@ -84,7 +84,7 @@ None of the three is exact in every way. The ground is flat, while the real ones
 
 The **electric kart** has a choice of motors from 4.8 to 20 kW. The **superkart** runs on two-strokes, from 60 cc up to a 250 cc twin that reaches 230 km/h. Both are our own designs, built by [make-karts.ts](web/tools/make-karts.ts). After changing it, run `npm run karts` from `web`.
 
-A kart isn't a small car. It has no differential, so both rear wheels turn together and it would rather go straight on. What makes it turn is the steering, which lifts the inside rear wheel off the road. In the game that means a gentle push does little at low speed, and a firm one bites. The tests in [kart.rs](crates/physics/tests/kart.rs) check the load on each wheel against a published kart model, and the speeds against the real things.
+A kart isn't a small car. It has no differential, so both rear wheels turn together and it would rather go straight on. What makes it turn is the steering, which lifts the inside rear wheel off the road. In the game that means a gentle push does little at low speed, and a firm one bites. The tests in [kart.rs](crates/physics/tests/kart.rs) check how that moves the load between the wheels against a published kart model, to within 4 kg on each wheel, and the speeds against the real things. The karts in the game are stiffer at the front than that model, so that they don't spin on a keyboard, and lift the inside rear wheel a little less.
 
 ## Bring your own car
 
@@ -133,7 +133,7 @@ Only the looks come from the model. The physics uses the car's spec, and the mod
 
 ## How the physics works
 
-The car is a rigid body on flat ground, with four wheels that each spin on their own. It is written from scratch in Rust, without a physics engine.
+The car is a rigid body on flat ground, with four wheels that each spin on their own, apart from a kart's rear two, which share a solid axle. It is written from scratch in Rust, without a physics engine.
 
 **Tyres.** Force rises with slip to a peak, then falls to 80% of it in a long slide. The curve is a simplified Magic Formula:
 
@@ -153,7 +153,7 @@ Slip along the wheel and across it are combined first, and the force points stra
 
 **Air.** Drag and downforce grow with the square of speed. Downforce loads the tyres without adding mass.
 
-**Drivetrain.** An electric motor follows a torque curve up to the battery's power limit. An engine has a torque curve and a gearbox. Both drive the rear wheels through a differential that can move a set share of the torque from the faster wheel to the slower one.
+**Drivetrain.** An electric motor follows a torque curve up to the battery's power limit. An engine has a torque curve and a gearbox. Both drive the rear wheels, through a differential that can move a set share of the torque from the faster wheel to the slower one. A kart has a solid axle instead.
 
 **Barriers and grass.** A step moves the car as if it were alone. After it, a car that has gone into a barrier is pushed back out with the knock of a rigid body hit at one point. On grass the tyres keep 55% of their grip.
 

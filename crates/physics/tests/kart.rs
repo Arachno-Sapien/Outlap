@@ -73,7 +73,8 @@ fn loads_move_between_the_wheels_as_in_a_published_model() {
         spec.chassis.front_weight = 0.4;
         spec.chassis.wheelbase = 1.05;
         spec.chassis.cg_height = 0.25;
-        // Even front and back, before what the steering does.
+        // Even front and back, before what the steering does. Our own karts are
+        // stiffer at the front, which suits a keyboard but isn't what this checks.
         spec.chassis.front_roll_stiffness = 0.5;
         (spec.chassis.track_front, spec.chassis.track_rear) = (1.12, 1.12);
         spec.chassis.yaw_inertia = Some(22.0);
@@ -85,7 +86,7 @@ fn loads_move_between_the_wheels_as_in_a_published_model() {
         let loads = state.wheels.map(|wheel| wheel.load / G);
         println!("{g} g: {loads:.0?} kg, published {wanted:.0?}");
         for (load, wanted) in loads.iter().zip(wanted) {
-            assert!((load - wanted).abs() < 7.0, "{g} g: {loads:.1?}, not {wanted:?}");
+            assert!((load - wanted).abs() < 4.0, "{g} g: {loads:.1?}, not {wanted:?}");
         }
     }
 }

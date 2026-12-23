@@ -38,10 +38,12 @@ const ROLLING_RESISTANCE: f64 = 0.015;
 const LOAD_TRANSFER_LAG: f64 = 0.07;
 /// A kart has only its frame and tyres to lean on, which give way much less.
 const KART_LOAD_TRANSFER_LAG: f64 = 0.025;
-/// How far steering lifts a kart's inside rear wheel: the load moved across the
-/// rear axle for each radian of steering, as a share of the weight. The front
-/// axle moves as much the other way. From a published model of a 170 kg kart,
-/// where 20 kg moves in a corner of 15 m, which takes about 0.07 rad.
+/// How far steering lifts a kart's inside rear wheel: the difference it makes
+/// between the loads on the two rear wheels for each radian of steering, as a
+/// share of the weight. Half of it comes off the inside wheel and goes onto the
+/// outside one. The front axle does the same the other way. From a published
+/// model of a 170 kg kart, where the difference is 20 kg in a corner of 15 m,
+/// which takes about 0.07 rad.
 const KART_LIFT: f64 = 1.7;
 
 /// What the driver is doing.
