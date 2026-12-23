@@ -10,7 +10,7 @@ import {
   LINE_RADIUS,
 } from "../src/skidpad.ts";
 import { peakSlip } from "../src/wasm/outlap_wasm.js";
-import { Drive } from "./drive.ts";
+import { Drive, KARTS } from "./drive.ts";
 
 test("the skidpad has the cones and sizes in the rules", () => {
   assert.equal(CONES.length, 2 * (17 + 13));
@@ -126,6 +126,26 @@ test("holding throttle and steering keys together doesn't spin the car", () => {
   for (let i = 0; i < 6 * STEPS_PER_SECOND; i++) {
     drive.step({ throttle: 1, steer: 1 });
     assert.ok(Math.abs(drive.sideslip) < 0.25, `${drive.sideslip} rad`);
+  }
+});
+
+test("holding keys in a kart turns it hard, and doesn't bring the tail round", () => {
+  for (const kart of KARTS) {
+    for (const seconds of [1.5, 3]) {
+      for (const throttle of [0, 1]) {
+        const drive = new Drive(kart);
+        drive.hold({ throttle: 1 }, seconds);
+        const what = `${kart.name} at ${drive.state.speed.toFixed(0)} m/s`;
+        let worst = 0;
+        for (let i = 0; i < 1.5 * STEPS_PER_SECOND; i++) {
+          drive.step({ throttle, steer: 1 });
+          worst = Math.max(worst, Math.abs(drive.sideslip));
+        }
+        assert.ok(worst < 0.3, `${what}: ${worst.toFixed(2)} rad sideways`);
+        const pull = (drive.state.yawRate * drive.state.speed) / 9.81;
+        assert.ok(pull > 0.9, `${what}: only ${pull.toFixed(2)} g`);
+      }
+    }
   }
 });
 

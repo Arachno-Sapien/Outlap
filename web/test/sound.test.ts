@@ -2,10 +2,12 @@
 // judged by ear, so these check that the right things are heard at the right time.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import kartCvSpec from "../../cars/kart-cv.json" with { type: "json" };
+import kartEvSpec from "../../cars/kart-ev.json" with { type: "json" };
 import cvSpec from "../../cars/reference-cv.json" with { type: "json" };
 import { type CarState, readState } from "../src/car-state.ts";
 import type { Demand } from "../src/controls.ts";
-import { knockOf, levelsOf } from "../src/sound.ts";
+import { knockOf, levelsOf, voiceOf } from "../src/sound.ts";
 import type { CarSpec } from "../src/spec.ts";
 import { peakSlip, Sim } from "../src/wasm/outlap_wasm.js";
 import { box, Drive, spec } from "./drive.ts";
@@ -109,4 +111,31 @@ test("only barriers knock, however hard the car is driven", () => {
     last = now;
   }
   assert.ok(hardest > 0.8, `${hardest} into a wall at speed`);
+});
+
+test("karts have voices of their own", () => {
+  const karts = [kartEvSpec, kartCvSpec] as CarSpec[];
+  const voices = [spec, cv, ...karts].map(voiceOf);
+  assert.deepEqual(voices, ["ev", "cv", "kart-ev", "kart-cv"]);
+});
+
+test("a two-stroke climbs from the line and comes on the pipe near its best", () => {
+  const kart = kartCvSpec as CarSpec;
+  const sim = new Sim(JSON.stringify(kart));
+  const at = (throttle: number) =>
+    levelsOf(readState(sim.state(), 0), { throttle }, kart, peakSlip());
+  const idle = at(0);
+  assert.ok(idle.turns > 40 && idle.turns < 60, `${idle.turns} idling`);
+  assert.equal(idle.band, 0, "off the pipe");
+  let last = at(1).turns;
+  // The first gear, up to where it has to change.
+  for (let i = 0; i < 1200; i++) {
+    sim.step(0.8, 0, 0, 1);
+    const { turns, band } = at(1);
+    assert.ok(turns > last - 0.6, "never falls back in the same gear");
+    last = turns;
+    if (turns * 60 > 12_000) assert.equal(band, 1, "on the pipe");
+  }
+  // The limiter is at 13,500 rpm.
+  assert.ok(last * 60 > 13_000 && last * 60 < 14_000, `${last * 60} rpm`);
 });

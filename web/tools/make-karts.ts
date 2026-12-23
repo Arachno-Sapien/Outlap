@@ -659,7 +659,7 @@ function makeSuperkart(): Part {
       ],
       0,
       0.62,
-    ).translate(0.77, 0.31, 0.04),
+    ).translate(0.753, 0.31, 0.04),
   );
   const guard = new Hull([
     section(
@@ -769,7 +769,7 @@ function makeSuperkart(): Part {
       -0.15,
       [0.38, 0.05],
       [0.62, 0.05],
-      [0.675, 0.135],
+      [0.66, 0.135],
       [0.62, 0.285],
       [0.33, 0.335],
     ),

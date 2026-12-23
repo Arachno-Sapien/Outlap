@@ -18,7 +18,7 @@ export interface Settings {
   isReady(): boolean;
   /**
    * Forgets anything typed that never took effect, and takes in a car chosen
-   * somewhere else.
+   * somewhere else, with the recommended values that go with it.
    */
   discard(): void;
 }
@@ -104,9 +104,11 @@ export function mountSettings(
       ...GROUPS.map(({ title, fields }) => {
         const shown = fields.filter(
           // A motor has no gearbox and an engine has no battery limit.
+          // A kart has a solid axle in place of a differential.
           ({ path }) =>
-            !path.startsWith("powertrain.") ||
-            readPath(draft.recommended, path) !== undefined,
+            (path !== "differential.lock" || draft.spec.class !== "kart") &&
+            (!path.startsWith("powertrain.") ||
+              readPath(draft.recommended, path) !== undefined),
         );
         return make(
           "section",
@@ -132,8 +134,8 @@ export function mountSettings(
     if (!same(draft.spec, setups.current) && !setups.setCurrent(draft.spec)) {
       say(`Changed. ${NOT_STORED}`);
     }
-    // Another kind of powertrain has other fields.
-    if (field.path === "powertrain.type") draw();
+    // Another kind of car or powertrain has other fields.
+    if (field.path === "powertrain.type" || field.path === "class") draw();
     else update();
   }
 
@@ -268,10 +270,8 @@ export function mountSettings(
   return {
     isReady,
     discard() {
-      if (draft.problems.size > 0 || !same(draft.spec, setups.current)) {
-        draft = edit(setups.current);
-        draw();
-      }
+      draft = edit(setups.current);
+      draw();
       say("");
     },
   };

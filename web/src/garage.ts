@@ -1,13 +1,14 @@
 // The page for choosing a car: what drives it, how it looks and how it is set up.
 import {
-  ENGINES,
-  type Engine,
   engineIn,
+  enginesFor,
+  motorIn,
+  motorsFor,
   powerOf,
   withEngine,
   withMotor,
 } from "./engines.ts";
-import { type Look, USUAL_LOOK } from "./look.ts";
+import type { Look } from "./look.ts";
 import { make } from "./make.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 
@@ -24,11 +25,18 @@ interface Options {
   onSettings(): void;
   /** What to put under the settings, for sharing the car. */
   link: HTMLElement;
-  /** Whether the car is the player's own, which keeps its own colours. */
-  isOwn(): boolean;
+  /**
+   * The colours the car comes with. Undefined for the player's own, which keeps
+   * the ones in its model.
+   */
+  usualLook(): Look | undefined;
+  /** What can be put in the car. */
+  kinds(): CarSpec["powertrain"]["type"][];
 }
 
-const kilowatts = (watts: number) => `${(watts / 1000).toFixed(0)} kW`;
+/** Small ones to a tenth, where it matters. */
+const kilowatts = (watts: number) =>
+  `${Number((watts / 1000).toFixed(watts < 10_000 ? 1 : 0))} kW`;
 
 export function mountGarage(root: HTMLElement, options: Options) {
   const { defaults, current, check, link, onCar, onLook, onSettings } = options;
@@ -36,49 +44,65 @@ export function mountGarage(root: HTMLElement, options: Options) {
 
   const facts = make("dl");
   const note = make("p", { className: "hint", role: "status" });
+  const list = make("fieldset", { className: "cards" });
+  list.ariaLabel = "What drives it";
+  /** The choices for the car in use, by the id of the motor or engine. */
+  let radios = new Map<string, HTMLInputElement>();
+  /** Which list is on the page, to leave it alone while it still fits. */
+  let listed = "";
+
   const choice = (
     value: string,
     title: string,
     facts: string,
     text: string,
+    onChoose: () => void,
   ) => {
     const radio = make("input", { type: "radio", name: "power", value });
-    return {
+    radio.addEventListener("change", onChoose);
+    radios.set(value, radio);
+    return make(
+      "label",
+      { className: "card" },
       radio,
-      card: make(
-        "label",
-        { className: "card" },
-        radio,
-        make("strong", { textContent: title }),
-        make("span", { className: "facts", textContent: facts }),
-        make("small", { textContent: text }),
-      ),
-    };
+      make("strong", { textContent: title }),
+      make("span", { className: "facts", textContent: facts }),
+      make("small", { textContent: text }),
+    );
   };
-  const motor = choice(
-    "motor",
-    "Electric motor",
-    "80 kW, one gear",
-    "All its pull from standstill. The quickest car here.",
-  );
-  const engines = ENGINES.map((engine) => ({
-    engine,
-    ...choice(
-      engine.id,
-      engine.name,
-      `${kilowatts(powerOf(engine))}, ${engine.gear_ratios.length} gears, ${engine.mass} kg`,
-      engine.character,
-    ),
-  }));
-  motor.radio.addEventListener("change", () =>
-    use(withMotor(current(), defaults.ev)),
-  );
-  for (const { engine, radio } of engines) {
-    radio.addEventListener("change", () => fit(engine));
+
+  function showChoices(car: CarSpec) {
+    const kinds = options.kinds();
+    const wanted = [car.class, ...kinds].join();
+    if (wanted === listed) return;
+    listed = wanted;
+    radios = new Map();
+    const motors = kinds.includes("ev") ? motorsFor(car) : [];
+    const engines = kinds.includes("cv") ? enginesFor(car) : [];
+    const gears = (count: number) =>
+      count === 1 ? "one gear" : `${count} gears`;
+    list.replaceChildren(
+      ...motors.map((motor) =>
+        choice(
+          motor.id,
+          motor.name,
+          `${kilowatts(motor.power_limit)}, one gear, ${motor.mass} kg`,
+          motor.character,
+          () => use(withMotor(current(), motor, defaults.ev)),
+        ),
+      ),
+      ...engines.map((engine) =>
+        choice(
+          engine.id,
+          engine.name,
+          `${kilowatts(powerOf(engine))}, ${gears(engine.gear_ratios.length)}, ${engine.mass} kg`,
+          engine.character,
+          () => use(withEngine(current(), engine, defaults.cv)),
+        ),
+      ),
+    );
   }
 
-  const fit = (engine: Engine) =>
-    use(withEngine(current(), engine, defaults.cv));
   function use(spec: CarSpec) {
     // A car nobody has named is called after what drives it.
     const names = Object.values(defaults).map(({ name }) => name);
@@ -88,7 +112,7 @@ export function mountGarage(root: HTMLElement, options: Options) {
     const error = check(car);
     if (!error) onCar(car);
     refresh();
-    if (error) say("That engine doesn't go with the weight in your settings.");
+    if (error) say("That one doesn't go with the weight in your settings.");
   }
 
   const paint = (["body", "stripes", "details"] as const).map((name) => {
@@ -122,7 +146,8 @@ export function mountGarage(root: HTMLElement, options: Options) {
       { className: "paint" },
       ...paint.map(({ label }) => label),
       action("Reset", () => {
-        repaint(USUAL_LOOK);
+        const usual = options.usualLook();
+        if (usual) repaint(usual);
       }),
     ),
   );
@@ -131,12 +156,7 @@ export function mountGarage(root: HTMLElement, options: Options) {
     colours,
     make("h3", { textContent: "What drives it" }),
     note,
-    make(
-      "fieldset",
-      { className: "cards", ariaLabel: "What drives it" },
-      motor.card,
-      ...engines.map(({ card }) => card),
-    ),
+    list,
     make("h3", { textContent: "Set-up" }),
     make("p", {
       className: "hint",
@@ -149,10 +169,6 @@ export function mountGarage(root: HTMLElement, options: Options) {
       action("All car settings", onSettings),
     ),
     link,
-    make("p", {
-      className: "hint",
-      textContent: "Go-karts come later. They need physics of their own.",
-    }),
   );
 
   function say(text: string) {
@@ -163,14 +179,12 @@ export function mountGarage(root: HTMLElement, options: Options) {
   /** Brings the page in line with the car as it is now. */
   function refresh() {
     const car = current();
-    const engine = engineIn(car);
-    const isMotor = car.powertrain.type === "ev";
-    colours.hidden = options.isOwn();
-    motor.radio.checked = isMotor;
-    for (const other of engines) other.radio.checked = other.engine === engine;
-    say(
-      isMotor || engine ? "" : "You have altered this engine in the settings.",
-    );
+    showChoices(car);
+    colours.hidden = !options.usualLook();
+    const drive = motorIn(car) ?? engineIn(car);
+    for (const [id, radio] of radios) radio.checked = id === drive?.id;
+    const what = car.powertrain.type === "ev" ? "motor" : "engine";
+    say(drive ? "" : `You have altered this ${what} in the settings.`);
     const rows: [string, string][] = [
       ["Set-up", car.name],
       ["Weight with driver", `${car.chassis.mass.toFixed(0)} kg`],

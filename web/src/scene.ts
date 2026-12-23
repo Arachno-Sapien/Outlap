@@ -35,6 +35,7 @@ import {
 import { boxCar, type CarParts, fitModel } from "./car.ts";
 import type { CarState } from "./car-state.ts";
 import { type Look, PAINT } from "./look.ts";
+import { boxOf } from "./run.ts";
 import { makeBarriers, makeCircuit, makeHills } from "./scenery.ts";
 import { HORIZON, Sky, SUN } from "./sky.ts";
 import type { CarSpec } from "./spec.ts";
@@ -45,6 +46,8 @@ const CHALK = 0xf3f1ea;
 const MARKING = 0xffd02b;
 const RUBBER = 0x17191c;
 
+/** The box round a formula car, m. */
+const USUAL_LENGTH = 2.5;
 /** Size of one repeat of the ground pattern, m. */
 const TILE = 10;
 const MARKING_WIDTH = 0.1;
@@ -114,6 +117,8 @@ export class TrackScene {
   #cones: InstancedMesh[] = [];
   /** Cones still moving, by their place in the track's list. */
   readonly #tumbling = new Map<number, Tumble>();
+  /** How far the camera keeps away. 1 for a formula car, and less for a kart. */
+  #size = 1;
   /** Direction the camera looks. It trails the car, which shows up slides. */
   #view = 0;
 
@@ -310,6 +315,8 @@ export class TrackScene {
     dispose(this.#parts.car);
     this.#parts = this.#model ? fitModel(this.#model, spec) : boxCar(spec);
     this.#parts.car.add(makeShadow(spec));
+    const { front, back } = boxOf(spec);
+    this.#size = Math.sqrt((front + back) / USUAL_LENGTH);
     this.#scene.add(this.#parts.car);
   }
 
@@ -341,13 +348,13 @@ export class TrackScene {
     this.#surround(0, 0);
     this.#resize();
     // Further back when the picture is narrow, or the car wouldn't fit.
-    const distance = 5.2 * Math.max(1, 1.25 / this.#camera.aspect);
+    const distance = 5.2 * this.#size * Math.max(1, 1.25 / this.#camera.aspect);
     this.#camera.position.set(
       distance * Math.cos(turn),
       distance * Math.sin(turn),
-      1.55,
+      1.55 * this.#size,
     );
-    this.#camera.lookAt(0, 0, 0.45);
+    this.#camera.lookAt(0, 0, 0.45 * this.#size);
     this.#aside = aside;
     this.#stepAside();
     this.#renderer.render(this.#scene, this.#camera);
@@ -379,7 +386,12 @@ export class TrackScene {
     const turn = pose.heading - this.#view;
     this.#view += turn * (1 - Math.exp(-seconds * 5));
     const [cos, sin] = [Math.cos(this.#view), Math.sin(this.#view)];
-    this.#camera.position.set(pose.x - 5.2 * cos, pose.y - 5.2 * sin, 2.3);
+    const [behind, above] = [5.2 * this.#size, 2.3 * this.#size];
+    this.#camera.position.set(
+      pose.x - behind * cos,
+      pose.y - behind * sin,
+      above,
+    );
     this.#camera.lookAt(pose.x + 3 * cos, pose.y + 3 * sin, 0.4);
 
     this.#resize();

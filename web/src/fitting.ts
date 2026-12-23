@@ -29,6 +29,7 @@ import {
   DRAWN_TRIANGLES,
   guessWheelbase,
   isFitted,
+  isKartSized,
   meshOf,
   openFile,
   placesOf,
@@ -66,8 +67,8 @@ interface Options {
   /** The canvas, to click wheels on. */
   view: HTMLElement;
   scene: TrackScene;
-  /** The car to take everything from that isn't asked. */
-  usual: CarSpec;
+  /** The car to take everything from that isn't asked, for each class. */
+  usualFor(kind: CarSpec["class"]): CarSpec;
   check(spec: unknown): SpecError | undefined;
   /** Called once there is something for the player to do. */
   onReady(): void;
@@ -115,7 +116,7 @@ export async function bringCar(
 function fit(
   first: Patch[],
   firstName: string,
-  { root, view, scene, usual, check, onReady }: Options,
+  { root, view, scene, usualFor, check, onReady }: Options,
 ): Promise<Brought | undefined> {
   let patches = first;
   let dots = sprinkle(patches, DOTS);
@@ -142,18 +143,37 @@ function fit(
     maxLength: LONGEST_NAME,
     value: firstName,
   });
-  const wheelbase = number("car-wheelbase", usual.chassis.wheelbase, "0.001");
-  const mass = number("car-mass", usual.chassis.mass, "1");
-  let isTyped = false;
-  wheelbase.addEventListener("input", () => {
-    isTyped = true;
-  });
+  const kind = make(
+    "select",
+    { id: "car-kind" },
+    make("option", { value: "formula", textContent: "Formula car" }),
+    make("option", { value: "kart", textContent: "Go-kart" }),
+  );
+  const usual = () => usualFor(kind.value as CarSpec["class"]);
+  const { chassis } = usual();
+  const wheelbase = number("car-wheelbase", chassis.wheelbase, "0.001");
+  const mass = number("car-mass", chassis.mass, "1");
+  // What the player has answered is left alone from then on.
+  const typed = new Set<HTMLElement>();
+  for (const input of [wheelbase, mass, kind]) {
+    input.addEventListener("input", () => {
+      typed.add(input);
+      if (input === kind) suggestMass();
+    });
+  }
+  const suggestMass = () => {
+    if (!typed.has(mass)) mass.value = String(usual().chassis.mass);
+  };
   const button = (textContent: string, onClick: () => void) => {
     const element = make("button", { type: "button", textContent });
     element.addEventListener("click", onClick);
     return element;
   };
-  const row = (label: string, input: HTMLInputElement, hint: string) =>
+  const row = (
+    label: string,
+    input: HTMLInputElement | HTMLSelectElement,
+    hint: string,
+  ) =>
     make(
       "div",
       { className: "ask" },
@@ -207,6 +227,11 @@ function fit(
     make("h3", { textContent: "About the car" }),
     row("Name", name, ""),
     row(
+      "Kind",
+      kind,
+      "A kart has a solid rear axle and no springs, so it drives differently.",
+    ),
+    row(
       "Wheelbase in metres",
       wheelbase,
       "From the middle of a front wheel to the middle of a rear one. It sets the size of the whole car.",
@@ -244,9 +269,12 @@ function fit(
     status.classList.toggle("ready", isReady && !said);
     use.disabled = !isReady;
     problem.textContent = "";
-    if (isWhole(axles) && !isTyped) {
-      const guess = guessWheelbase(axles, usual.chassis.wheelbase);
-      wheelbase.value = String(guess);
+    if (isWhole(axles)) {
+      const guess = guessWheelbase(axles, usual().chassis.wheelbase);
+      if (!typed.has(wheelbase)) wheelbase.value = String(guess);
+      if (!typed.has(kind))
+        kind.value = isKartSized(axles, guess) ? "kart" : "formula";
+      suggestMass();
     }
     scene.showStage(stageFor(patches, dots, axles));
   }
@@ -295,7 +323,7 @@ function fit(
         wheelbase: wheelbase.valueAsNumber,
         mass: mass.valueAsNumber,
       };
-      const [said, input] = wrongIn(answers, axles, usual, check) ?? [];
+      const [said, input] = wrongIn(answers, axles, usual(), check) ?? [];
       problem.textContent = said ?? "";
       if (said) {
         const box = { name, wheelbase, mass }[input ?? "wheelbase"];
@@ -306,7 +334,7 @@ function fit(
       use.textContent = "Saving";
       await breathe();
       try {
-        const made = specFor(axles, answers, usual);
+        const made = specFor(axles, answers, usual());
         const car = { name: answers.name, made, spec: made };
         const model = buildCar(patches, axles, answers.wheelbase);
         resolve({ car, file: await writeFile(model, car) });

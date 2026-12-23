@@ -10,7 +10,7 @@
     "cg_height": 0.25,
     "front_weight": 0.42,
     "yaw_inertia": 20,
-    "front_roll_stiffness": 0.5
+    "front_roll_stiffness": 0.72
   },
   "tyres": {
     "compound": "kart",
@@ -20,7 +20,7 @@
     "load_sensitivity": 0.12
   },
   "aero": { "drag_area": 0.55, "downforce_area": 0, "front_downforce": 0.5 },
-  "brakes": { "max_force": 2200, "front_bias": 0 },
+  "brakes": { "max_force": 2600, "front_bias": 0.55 },
   "steering": { "max_angle": 0.45 },
   "differential": { "lock": 1 },
   "powertrain": {

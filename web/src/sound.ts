@@ -6,12 +6,20 @@ import { make } from "./make.ts";
 import type { Store } from "./saved-list.ts";
 import type { CarSpec } from "./spec.ts";
 
+/** What drives a car, as far as it can be heard. */
+export type Voice = "ev" | "cv" | "kart-ev" | "kart-cv";
+
+export const voiceOf = (spec: CarSpec): Voice =>
+  spec.class === "kart" ? `kart-${spec.powertrain.type}` : spec.powertrain.type;
+
 /** How loud each sound is, 0 to 1, and how high the motor turns. */
 export interface Levels {
   /** Motor or engine speed, turns a second. */
   turns: number;
   /** How hard it is working. */
   load: number;
+  /** How far a two-stroke is into the narrow range where its pipe helps it. */
+  band: number;
   squeal: number;
   /** Tyres rolling on tarmac, and wind past the helmet. */
   roll: number;
@@ -25,6 +33,8 @@ const clamp = (value: number, low = 0, high = 1) =>
 /** Engine speed when it is left alone, and as the clutch bites, rad/s. */
 const IDLE = 150;
 const BITE = 420;
+/** Two-strokes won't tick over slowly, and are held near full song to start. */
+const KART_IDLE = 300;
 
 export function levelsOf(
   car: CarState,
@@ -33,16 +43,38 @@ export function levelsOf(
   peakSlip: number,
   wheelsOnGrass = 0,
 ): Levels {
-  const { type, gear_ratios, final_drive, gear_ratio } = spec.powertrain;
+  const { type, gear_ratios, final_drive, gear_ratio, torque_curve } =
+    spec.powertrain;
   const [, , rearLeft, rearRight] = car.wheels;
   const axle = Math.abs((rearLeft?.speed ?? 0) + (rearRight?.speed ?? 0)) / 2;
   const isEngine = type === "cv";
   const ratio = isEngine
     ? (gear_ratios?.[car.gear - 1] ?? 1) * (final_drive ?? 1)
     : (gear_ratio ?? 1);
+  const isTwoStroke = voiceOf(spec) === "kart-cv";
+  const [idle, bite] = isTwoStroke
+    ? [KART_IDLE, 0.62 * (torque_curve?.[0]?.[0] ?? KART_IDLE)]
+    : [IDLE, BITE];
   // An engine can't turn slower than idle, so the clutch slips to begin with.
-  const least = isEngine ? IDLE + throttle * (BITE - IDLE) : 0;
-  const turns = Math.max(axle * ratio, least) / (2 * Math.PI);
+  const least = isEngine ? idle + throttle * (bite - idle) : 0;
+  // The clutch of a kart grabs more and more, so its engine climbs all the way
+  // and doesn't sit on one note until the wheels have caught up.
+  const speed = isTwoStroke
+    ? Math.cbrt((axle * ratio) ** 3 + least ** 3)
+    : Math.max(axle * ratio, least);
+  const turns = speed / (2 * Math.PI);
+  // The pipe is as long as it takes for its echo to arrive just in time at the
+  // speed where the engine gives the most power. Well below that it does nothing.
+  const [best = 1] = (torque_curve ?? []).reduce(
+    (most, point) =>
+      (point[0] ?? 0) * (point[1] ?? 0) > (most[0] ?? 0) * (most[1] ?? 0)
+        ? point
+        : most,
+    [1, 0],
+  );
+  const band = isTwoStroke
+    ? clamp(((2 * Math.PI * turns) / best - 0.7) / 0.18)
+    : 0;
 
   const onTarmac = 1 - wheelsOnGrass / 4;
   const squeal = car.wheels.reduce((sum, wheel) => {
@@ -61,6 +93,7 @@ export function levelsOf(
   return {
     turns,
     load: throttle,
+    band,
     squeal: clamp((squeal / 2.4) * onTarmac),
     roll: clamp(car.speed / 35) * onTarmac,
     // The noise of wind grows with the square of the speed.
@@ -109,16 +142,43 @@ const VOICES = {
   ],
 } as const;
 
+const mix = (from: number, to: number, share: number) =>
+  from + (to - from) * share;
+
+/** Time for a kart's cooling fans to follow what the motor does, s. */
+const SPOOL = 0.55;
+
+interface Tuned {
+  cylinders: number;
+  motors: number;
+}
+/** What is known about a motor or an engine. The rest is taken as usual. */
+export type Tuning = { [Part in keyof Tuned]?: Tuned[Part] | undefined };
+
+/** Moves a setting towards a value, over about this long. */
+type Follow = (param: AudioParam, value: number, seconds?: number) => void;
+
+/** One kind of motor or engine. */
+interface MotorSound {
+  out: GainNode;
+  loudness(levels: Levels): number;
+  /** Called every frame while it is the one that is heard. */
+  set(levels: Levels, tuning: Tuned, follow: Follow): void;
+  /** Called while it isn't, if turning `out` down is not enough. */
+  hush?(follow: Follow): void;
+}
+
 /** The sounds themselves, on a page or on tape for the tests. */
 export class Sound {
   readonly #context: BaseAudioContext;
   readonly #master: GainNode;
   readonly #noise: AudioBuffer;
-  readonly #motors: Record<"ev" | "cv", ReturnType<Sound["makeMotor"]>>;
+  readonly #motors: Record<Voice, MotorSound>;
   readonly #hiss: Record<"squeal" | "roll" | "wind" | "grass", GainNode>;
   readonly #squealTones: BiquadFilterNode[];
   #volume = 1;
-  #beat = 1;
+  #cylinders = 4;
+  #count = 1;
   #lastKnock = Number.NEGATIVE_INFINITY;
 
   constructor(context: BaseAudioContext) {
@@ -153,7 +213,12 @@ export class Sound {
     const samples = this.#noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    this.#motors = { ev: this.makeMotor("ev"), cv: this.makeMotor("cv") };
+    this.#motors = {
+      ev: this.#carMotor("ev"),
+      cv: this.#carMotor("cv"),
+      "kart-ev": this.#kartMotor(),
+      "kart-cv": this.#twoStroke(),
+    };
     this.#squealTones = [880, 1310].map((hz) =>
       this.#filter("bandpass", hz, 9),
     );
@@ -168,9 +233,12 @@ export class Sound {
     };
   }
 
-  /** A single thumps and a four sings, because it fires four times as often. */
-  set cylinders(count: number) {
-    this.#beat = count / 4;
+  /**
+   * How many cylinders or motors there are. A single thumps and a four sings,
+   * because it fires four times as often.
+   */
+  tune({ cylinders = 4, motors = 1 }: Tuning) {
+    [this.#cylinders, this.#count] = [cylinders, motors];
   }
 
   set volume(volume: number) {
@@ -178,33 +246,20 @@ export class Sound {
   }
 
   /** Call every frame. Goes quiet by itself if that stops. */
-  play(levels: Levels, type: "ev" | "cv", at = this.#context.currentTime) {
+  play(levels: Levels, voice: Voice, at = this.#context.currentTime) {
     const { gain } = this.#master;
     gain.cancelScheduledValues(at);
     gain.setTargetAtTime(this.#volume, at, 0.05);
     gain.setTargetAtTime(0, at + PATIENCE, 0.08);
 
-    const follow = (param: AudioParam, value: number) =>
-      param.setTargetAtTime(value, at, FOLLOW);
+    const follow: Follow = (param, value, seconds = FOLLOW) =>
+      param.setTargetAtTime(value, at, seconds);
+    const tuning = { cylinders: this.#cylinders, motors: this.#count };
     for (const [name, motor] of Object.entries(this.#motors)) {
-      const isOn = name === type;
-      const { turns, load } = levels;
-      // A motor that does nothing is silent. An engine is never quite.
-      const least = name === "cv" ? 0.2 : 0.1 * clamp(turns / 20);
-      follow(
-        motor.out.gain,
-        isOn ? least + (0.9 - least) * load * clamp(turns / 8 + 0.3) : 0,
-      );
-      if (!isOn) continue;
-      for (const { tone, waves } of motor.tones) {
-        follow(
-          tone.frequency,
-          Math.max(turns * waves * (name === "cv" ? this.#beat : 1), 1),
-        );
-      }
-      // Working hard lets more of the bright part through.
-      const bright = name === "cv" ? 350 + turns * 7 : 900 + turns * 16;
-      follow(motor.filter.frequency, bright * (0.6 + 1.2 * load));
+      const isOn = name === voice;
+      follow(motor.out.gain, isOn ? motor.loudness(levels) : 0);
+      if (isOn) motor.set(levels, tuning, follow);
+      else motor.hush?.(follow);
     }
     follow(this.#hiss.squeal.gain, 3 * levels.squeal ** 1.3);
     this.#squealTones.forEach((filter, index) => {
@@ -257,28 +312,243 @@ export class Sound {
     start.stop(at + seconds);
   }
 
-  private makeMotor(type: keyof typeof VOICES) {
-    const context = this.#context;
+  /** The motor or the four-stroke engine of a formula car. */
+  #carMotor(type: keyof typeof VOICES): MotorSound {
     const filter = this.#filter("lowpass", 800, 0.8);
-    const out = context.createGain();
-    out.gain.value = 0;
+    const out = this.#silent();
     // Bends the waves a little, which blends the tones into one motor.
-    const shaper = context.createWaveShaper();
-    shaper.curve = Float32Array.from({ length: 257 }, (_, i) =>
-      Math.tanh((i / 128 - 1) * (type === "cv" ? 2.4 : 1.3)),
-    );
+    const shaper = this.#bender(type === "cv" ? 2.4 : 1.3);
     const tones = VOICES[type].map(({ waves, shape, level }) => {
-      const tone = context.createOscillator();
-      tone.type = shape;
-      tone.frequency.value = 1;
-      const gain = context.createGain();
-      gain.gain.value = level;
-      tone.connect(gain).connect(shaper);
-      tone.start();
-      return { tone, waves };
+      const tone = this.#tone(shape, level, shaper);
+      return { tone: tone.source, waves };
     });
     shaper.connect(filter).connect(out).connect(this.#master);
-    return { tones, filter, out };
+    return {
+      out,
+      loudness: ({ turns, load }) => {
+        // A motor that does nothing is silent. An engine is never quite.
+        const least = type === "cv" ? 0.2 : 0.1 * clamp(turns / 20);
+        return least + (0.9 - least) * load * clamp(turns / 8 + 0.3);
+      },
+      set({ turns, load }, { cylinders }, follow) {
+        const beat = type === "cv" ? cylinders / 4 : 1;
+        for (const { tone, waves } of tones) {
+          follow(tone.frequency, Math.max(turns * waves * beat, 1));
+        }
+        // Working hard lets more of the bright part through.
+        const bright = type === "cv" ? 350 + turns * 7 : 900 + turns * 16;
+        follow(filter.frequency, bright * (0.6 + 1.2 * load));
+      },
+    };
+  }
+
+  /**
+   * A two-stroke fires on every turn, not every other one, so it sounds twice as
+   * busy. The rest is its exhaust: a fat pipe that rings at notes of its own,
+   * whatever the engine does, and bursts into a rasp once the engine turns fast
+   * enough for it to work. Off the throttle there is too little fuel to light
+   * every time, and it stumbles along on every second or third stroke.
+   */
+  #twoStroke(): MotorSound {
+    const out = this.#silent();
+    const shaper = this.#bender(3.2);
+    const pulses = this.#tone(this.#pulse(), 1.15, shaper);
+    // One turn of a twin is two bangs that are never quite the same.
+    const uneven = this.#tone("sawtooth", 0.05, shaper);
+    const missed = this.#tone(this.#pulse(), 0, shaper);
+    const third = this.#tone(this.#pulse(), 0, shaper);
+
+    // Stumbling is a gate that noise opens and shuts.
+    const gate = this.#context.createGain();
+    const stumble = this.#hissThrough(this.#filter("lowpass", 26, 0.6));
+    stumble.connect(gate.gain);
+    shaper.connect(gate);
+
+    const body = this.#filter("lowpass", 600, 0.7);
+    const bodyLevel = this.#context.createGain();
+    gate.connect(body).connect(bodyLevel).connect(out);
+    /** The notes of the pipe: its belly, its cones and the thin end. */
+    const notes = [
+      { hz: 470, q: 3.5, off: 0.6, on: 0.4 },
+      { hz: 1280, q: 4, off: 0.55, on: 2.3 },
+      { hz: 2650, q: 5, off: 0.6, on: 2.2 },
+      // Thin metal, which gives the ring in ring-ding.
+      { hz: 4100, q: 18, off: 1.6, on: 1.1 },
+    ].map(({ hz, q, off, on }) => {
+      const level = this.#context.createGain();
+      const filter = this.#filter("bandpass", hz, q);
+      gate.connect(filter).connect(level).connect(out);
+      return { filter, level, hz, off, on };
+    });
+    out.connect(this.#master);
+    return {
+      out,
+      loudness: ({ load, band }) =>
+        0.42 + 0.2 * band + 0.72 * load + 0.1 * load * band,
+      set({ turns, load, band }, { cylinders }, follow) {
+        const bangs = turns * cylinders;
+        follow(pulses.source.frequency, bangs);
+        follow(uneven.source.frequency, cylinders > 1 ? turns : turns / 2);
+        follow(missed.source.frequency, bangs / 2);
+        follow(third.source.frequency, bangs / 3);
+        const lazy = (1 - load) * (1 - 0.3 * band);
+        follow(pulses.level.gain, 1.15 - 0.6 * lazy);
+        follow(missed.level.gain, 0.8 * lazy);
+        follow(third.level.gain, 0.4 * lazy);
+        follow(gate.gain, 1 - 0.35 * lazy);
+        follow(stumble.gain, 5 * lazy);
+        follow(body.frequency, 380 + 2.2 * bangs * (0.5 + load));
+        // A single has gaps between its bangs, which take some of its loudness.
+        const alone = cylinders > 1 ? 1 : 1.3;
+        follow(bodyLevel.gain, alone * (0.8 - 0.4 * band * load));
+        // A small engine has a short pipe, and short pipes ring higher.
+        const short = cylinders > 1 ? 1 : 1.16;
+        for (const { filter, level, hz, off, on } of notes) {
+          follow(filter.frequency, hz * short * (1 + 0.05 * band));
+          follow(level.gain, alone * mix(off, on, band * load));
+        }
+      },
+    };
+  }
+
+  /**
+   * A kart's electric motor. Up close it is a buzz from its magnets, a chirp from
+   * the electronics that switch the current as it pulls away, and two cooling fans
+   * that take a while to spin up and down.
+   */
+  #kartMotor(): MotorSound {
+    const out = this.#silent();
+    const shaper = this.#bender(1.8);
+    const thin = this.#filter("highpass", 190);
+    const bright = this.#filter("lowpass", 1500, 0.9);
+    const buzz = [
+      { waves: 5, shape: "sawtooth", level: 0.26 },
+      { waves: 10, shape: "square", level: 0.1 },
+      { waves: 30, shape: "sine", level: 0.12 },
+    ] as const;
+    /** The second motor, if there is one, a touch out of step with the first. */
+    const motors = [1, 1.017].map((step) =>
+      buzz.map(({ waves, shape, level }) => ({
+        ...this.#tone(shape, level, shaper),
+        waves: waves * step,
+        usual: level,
+      })),
+    );
+    shaper.connect(thin).connect(bright).connect(out);
+    const chirp = this.#tone("square", 0, out);
+    const chirpTop = this.#tone("sine", 0, out);
+
+    const draught = this.#filter("bandpass", 600, 0.9);
+    const rush = this.#hissThrough(draught);
+    const blades = this.#tone(
+      "sawtooth",
+      0,
+      this.#filter("bandpass", 900, 1.2),
+    );
+    const fans = this.#context.createGain();
+    rush.connect(fans);
+    blades.end.connect(fans);
+    // Heard even off the throttle, while they run down.
+    fans.connect(this.#master);
+    fans.gain.value = 0;
+    out.connect(this.#master);
+
+    return {
+      out,
+      loudness: ({ turns, load }) => clamp(turns / 1.5) * (0.12 + 0.68 * load),
+      hush: (follow) => follow(fans.gain, 0),
+      set({ turns, load }, { motors: count }, follow) {
+        motors.forEach((tones, index) => {
+          for (const { source, level, waves, usual } of tones) {
+            follow(source.frequency, Math.max(turns * waves, 1));
+            const share = index < count ? 1 / count ** 0.5 : 0;
+            follow(level.gain, usual * share);
+          }
+        });
+        follow(bright.frequency, 700 + turns * 26 * (0.5 + load));
+        // The switching climbs in steps, and is lost in the buzz further up.
+        const step = Math.min(Math.floor(turns / 9), 4);
+        const fading = clamp(1.5 - turns / 32) * clamp(turns / 0.6);
+        follow(chirp.source.frequency, 330 + 140 * step + 5 * turns, 0.012);
+        follow(
+          chirpTop.source.frequency,
+          1320 + 560 * step + 20 * turns,
+          0.012,
+        );
+        follow(chirp.level.gain, 0.1 * load * fading);
+        follow(chirpTop.level.gain, 0.16 * load * fading);
+        // The fans follow the work done, slowly.
+        const spin = load * clamp(turns / 12);
+        follow(fans.gain, 0.05 * clamp(turns / 3) + 0.5 * spin, SPOOL);
+        follow(draught.frequency, 480 + 1100 * spin, SPOOL);
+        follow(rush.gain, 0.9);
+        follow(blades.source.frequency, 210 + 1050 * spin, SPOOL);
+        follow(
+          blades.filter?.frequency ?? draught.frequency,
+          500 + 1400 * spin,
+          SPOOL,
+        );
+        follow(blades.level.gain, 0.3 * spin + 0.02, SPOOL);
+      },
+    };
+  }
+
+  #silent(): GainNode {
+    const gain = this.#context.createGain();
+    gain.gain.value = 0;
+    return gain;
+  }
+
+  /** Rounds waves off, more for a bigger `drive`, which adds higher notes. */
+  #bender(drive: number): WaveShaperNode {
+    const shaper = this.#context.createWaveShaper();
+    shaper.curve = Float32Array.from({ length: 257 }, (_, i) =>
+      Math.tanh((i / 128 - 1) * drive),
+    );
+    return shaper;
+  }
+
+  /** One short bang after another. */
+  #pulse(): PeriodicWave {
+    const notes = 128;
+    const real = Float32Array.from({ length: notes }, (_, n) =>
+      n === 0 ? 0 : n ** -0.7,
+    );
+    return this.#context.createPeriodicWave(real, new Float32Array(notes));
+  }
+
+  /** An endless tone, on its way into `into`. */
+  #tone(
+    shape: OscillatorType | PeriodicWave,
+    loud: number,
+    into: AudioNode,
+  ): {
+    source: OscillatorNode;
+    level: GainNode;
+    end: AudioNode;
+    filter: BiquadFilterNode | undefined;
+  } {
+    const source = this.#context.createOscillator();
+    if (shape instanceof PeriodicWave) source.setPeriodicWave(shape);
+    else source.type = shape as OscillatorType;
+    source.frequency.value = 1;
+    const level = this.#context.createGain();
+    level.gain.value = loud;
+    source.connect(level).connect(into);
+    source.start();
+    const filter = into instanceof BiquadFilterNode ? into : undefined;
+    return { source, level, end: into, filter };
+  }
+
+  /** Endless noise through this filter, for something to be done with. */
+  #hissThrough(filter: BiquadFilterNode): GainNode {
+    const out = this.#silent();
+    const source = this.#context.createBufferSource();
+    source.buffer = this.#noise;
+    source.loop = true;
+    source.connect(filter).connect(out);
+    source.start();
+    return out;
   }
 
   #filter(type: BiquadFilterType, hz: number, q = 1): BiquadFilterNode {
@@ -319,7 +589,7 @@ export function mountSound(store: Store) {
   let sound: Sound | undefined;
   let context: AudioContext | undefined;
   let volume = USUAL;
-  let cylinders = 4;
+  let tuning: Tuning = {};
   try {
     const stored = Number.parseFloat(store.getItem(KEY) ?? "");
     if (stored >= 0 && stored <= 1) volume = stored;
@@ -358,7 +628,7 @@ export function mountSound(store: Store) {
         context = new AudioContext();
         sound = new Sound(context);
         sound.volume = volume;
-        sound.cylinders = cylinders;
+        sound.tune(tuning);
       } catch (error) {
         console.warn("No sound, because the browser can't make any.", error);
         stopWaiting();
@@ -386,11 +656,11 @@ export function mountSound(store: Store) {
       if (volume > 0) before = volume;
       set(volume > 0 ? 0 : before);
     },
-    setCylinders(count: number) {
-      cylinders = count;
-      if (sound) sound.cylinders = count;
+    tune(next: Tuning) {
+      tuning = next;
+      sound?.tune(next);
     },
-    play: (levels: Levels, type: "ev" | "cv") => sound?.play(levels, type),
+    play: (levels: Levels, voice: Voice) => sound?.play(levels, voice),
     knock: (strength: number) => sound?.knock(strength),
     cone: () => sound?.cone(),
   };

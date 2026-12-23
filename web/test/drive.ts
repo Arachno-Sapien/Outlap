@@ -13,24 +13,34 @@ const file = (relative: string) =>
   readFileSync(new URL(relative, import.meta.url));
 
 initSync({ module: file("../src/wasm/outlap_wasm_bg.wasm") });
-const EV = file("../../cars/reference-ev.json").toString();
-export const spec: CarSpec = JSON.parse(EV);
+const read = (name: string): CarSpec =>
+  JSON.parse(file(`../../cars/${name}.json`).toString());
+export const spec = read("reference-ev");
+export const KARTS = [read("kart-ev"), read("kart-cv")];
 export const box = boxOf(spec);
 
 const NOTHING: Demand = { throttle: 0, brake: 0, steer: 0, keyboard: true };
 
 /** A car and someone at the keyboard. */
 export class Drive {
-  readonly #sim = new Sim(EV);
-  readonly #hands = new Hands(spec, peakSlip());
-  state: CarState = readState(this.#sim.state(), box.front);
+  readonly #sim: Sim;
+  readonly #hands: Hands;
+  readonly #front: number;
+  state: CarState;
   controls: Controls = { throttle: 0, brake: 0, steer: 0 };
+
+  constructor(car = spec) {
+    this.#sim = new Sim(JSON.stringify(car));
+    this.#hands = new Hands(car, peakSlip());
+    this.#front = boxOf(car).front;
+    this.state = readState(this.#sim.state(), this.#front);
+  }
 
   step(demand: Partial<Demand>) {
     this.controls = this.#hands.move({ ...NOTHING, ...demand }, this.state);
     const { throttle, brake, steer } = this.controls;
     this.#sim.step(throttle, brake, steer, 1);
-    this.state = readState(this.#sim.state(), box.front);
+    this.state = readState(this.#sim.state(), this.#front);
   }
 
   hold(demand: Partial<Demand>, seconds: number) {
@@ -47,8 +57,8 @@ export class Drive {
  * Drives along a line like a person with a stick: looks ahead, and slows down
  * early enough for the bend that is coming.
  */
-export function driveAlong(line: Point[], run: Run, grip: number) {
-  const drive = new Drive();
+export function driveAlong(line: Point[], run: Run, grip: number, car = spec) {
+  const drive = new Drive(car);
   const distance: number[] = [0];
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1] as Point, line[i] as Point];
@@ -64,10 +74,14 @@ export function driveAlong(line: Point[], run: Run, grip: number) {
     const length = Math.hypot(c.x - a.x, c.y - a.y) / 2;
     return Math.min(30, Math.sqrt((grip * length) / Math.max(angle, 1e-3)));
   });
+  // A kart's solid axle holds it straight until the inside wheel lifts, so its
+  // driver has to turn in with a firm hand.
+  const reach = car.class === "kart" ? 1.9 : 1;
   let at = 0;
   let sideways = 0;
   for (let step = 0; !run.hasFinished; step++) {
-    assert.ok(step < 120 * STEPS_PER_SECOND, "should get round");
+    // A small electric kart takes its time on a big circuit.
+    assert.ok(step < 180 * STEPS_PER_SECOND, "should get round");
     const { x, y, heading, speed, yawRate } = drive.state;
     const off = (i: number) => {
       const point = line[i];
@@ -95,7 +109,7 @@ export function driveAlong(line: Point[], run: Run, grip: number) {
     drive.step({
       steer: Math.max(
         -1,
-        Math.min(1, wanted * 0.45 + (wanted - yawRate) * 0.4),
+        Math.min(1, (wanted * 0.45 + (wanted - yawRate) * 0.4) * reach),
       ),
       throttle: Math.max(0, Math.min(0.6, -over * 0.5)),
       brake: Math.max(0, Math.min(0.8, over * 0.5)),

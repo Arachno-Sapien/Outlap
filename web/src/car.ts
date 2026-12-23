@@ -13,7 +13,7 @@ import {
   Vector3,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { NOSE } from "./run.ts";
+import { overhangOf } from "./run.ts";
 import type { CarSpec } from "./spec.ts";
 
 /** A car with the parts that move. */
@@ -156,6 +156,7 @@ export function boxCar(spec: CarSpec): CarParts {
   const { wheelbase, track_front, track_rear } = spec.chassis;
   const { radius, width } = spec.tyres;
   const { front, rear, wheels: places } = layoutOf(spec);
+  const { nose } = overhangOf(spec);
   // Settings allow tyres wider than the car, which would turn the body inside out.
   const inside = Math.max(Math.min(track_front, track_rear) - width, 0.3);
 
@@ -178,8 +179,8 @@ export function boxCar(spec: CarSpec): CarParts {
     // Main box, from just behind the front wheels to the rear axle.
     box(paint, [wheelbase, tub, 0.36], [(front + rear) / 2 - 0.1, 0, 0.32]),
     // A narrower nose, so it is clear which way the car points.
-    box(paint, [0.95, tub * 0.55, 0.24], [front + NOSE - 0.475, 0, 0.26]),
-    box(accent, [0.96, tub * 0.16, 0.245], [front + NOSE - 0.475, 0, 0.262]),
+    box(paint, [0.95, tub * 0.55, 0.24], [front + nose - 0.475, 0, 0.26]),
+    box(accent, [0.96, tub * 0.16, 0.245], [front + nose - 0.475, 0, 0.262]),
     // Cockpit and headrest.
     box(dark, [0.6, tub * 0.6, 0.02], [0.05, 0, 0.505]),
     box(accent, [0.16, tub * 0.45, 0.28], [-0.33, 0, 0.62]),

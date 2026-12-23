@@ -10,7 +10,7 @@
     "cg_height": 0.26,
     "front_weight": 0.42,
     "yaw_inertia": 34,
-    "front_roll_stiffness": 0.5
+    "front_roll_stiffness": 0.76
   },
   "tyres": {
     "compound": "kart",

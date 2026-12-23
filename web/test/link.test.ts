@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromLink, isLink, toLink } from "../src/link.ts";
-import { USUAL_LOOK } from "../src/look.ts";
 import type { OwnTrack } from "../src/own-tracks.ts";
+import { FIRST_CAR } from "../src/stock-cars.ts";
 import { checkSpec } from "../src/wasm/outlap_wasm.js";
 import { seeded, spec } from "./drive.ts";
 
+const { look: USUAL_LOOK } = FIRST_CAR;
 const PAGE = "https://example.com/game/";
 const isValid = (value: unknown) =>
   checkSpec(JSON.stringify(value) ?? "null") === undefined;

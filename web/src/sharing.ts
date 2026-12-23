@@ -47,7 +47,7 @@ interface Options {
   /** What is in it, in words, line by line. */
   describe(shared: Shared): string[];
   /** Starts using it, and gives back how to undo that. */
-  onTake(shared: Shared): Promise<() => void>;
+  onTake(shared: Shared): Promise<() => Promise<void>>;
 }
 
 /** Asks whether to use what is in a link, when the page is opened with one. */
@@ -85,8 +85,8 @@ export function mountReceived({ root, isValid, describe, onTake }: Options) {
         make(
           "div",
           { className: "choices" },
-          button("Undo", () => {
-            undo();
+          button("Undo", async () => {
+            await undo();
             close();
           }),
         ),

@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { BestTimes } from "../src/best-times.ts";
 import type { CarState } from "../src/car-state.ts";
 import { STEPS_PER_SECOND } from "../src/fixed-steps.ts";
-import { crossing, Run } from "../src/run.ts";
+import { boxOf, crossing, Run } from "../src/run.ts";
 import { CIRCLE_CENTRES, LINE_RADIUS } from "../src/skidpad.ts";
 import { distanceTo, type Gate, type Point, type Track } from "../src/track.ts";
 import { TRACKS } from "../src/tracks.ts";
-import { box, Drive, driveAlong } from "./drive.ts";
+import { box, Drive, driveAlong, KARTS } from "./drive.ts";
 
 const [SKIDPAD, ACCELERATION, AUTOCROSS] = TRACKS as [Track, Track, Track];
 
@@ -314,6 +314,19 @@ test("the autocross can be driven clean", () => {
   assert.equal(run.hit.size, 0);
   assert.ok(sideways < 0.3, `${sideways} rad sideways`);
   near(run.result, 40, 10);
+});
+
+test("both karts can weave through the autocross", () => {
+  for (const kart of KARTS) {
+    const run = new Run(AUTOCROSS, boxOf(kart));
+    const line = weave((i) => (i % 2 ? -1.9 : 1.9));
+    const sideways = driveAlong(line, run, 9, kart);
+    console.log(
+      `${kart.name}: autocross ${run.driven?.toFixed(2)} s, ${run.hit.size} cones`,
+    );
+    assert.equal(run.offCourse, 0, kart.name);
+    assert.ok(sideways < 0.35, `${kart.name}: ${sideways} rad sideways`);
+  }
 });
 
 test("holding the throttle key gives a clean acceleration run", () => {

@@ -8,12 +8,6 @@ export interface Look {
   details: string;
 }
 
-export const USUAL_LOOK: Look = {
-  body: "#8f0a1f",
-  stripes: "#f3f1ea",
-  details: "#ffc21a",
-};
-
 /** What the materials that can be repainted are called in the model. */
 export const PAINT: Record<keyof Look, string> = {
   body: "crimson",
@@ -21,7 +15,9 @@ export const PAINT: Record<keyof Look, string> = {
   details: "marking",
 };
 
-const KEY = "outlap.look";
+/** The first car had no name in it, and its colours are still kept there. */
+const keyOf = (car: string) =>
+  car === "one" ? "outlap.look" : `outlap.look.${car}`;
 
 const isColour = (value: unknown) =>
   typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
@@ -31,24 +27,25 @@ export const isLook = (value: unknown): value is Look =>
     isColour((value as Partial<Look> | undefined)?.[name]),
   );
 
-export function loadLook(store: Store): Look {
+/** The colours of one of the game's cars, or `usual` if none were picked. */
+export function loadLook(store: Store, car: string, usual: Look): Look {
   try {
-    const stored = JSON.parse(store.getItem(KEY) ?? "null") ?? {};
+    const stored = JSON.parse(store.getItem(keyOf(car)) ?? "null") ?? {};
     const colour = (name: keyof Look) =>
-      isColour(stored[name]) ? stored[name] : USUAL_LOOK[name];
+      isColour(stored[name]) ? stored[name] : usual[name];
     return {
       body: colour("body"),
       stripes: colour("stripes"),
       details: colour("details"),
     };
   } catch {
-    return USUAL_LOOK;
+    return usual;
   }
 }
 
-export function saveLook(store: Store, look: Look) {
+export function saveLook(store: Store, car: string, look: Look) {
   try {
-    store.setItem(KEY, JSON.stringify(look));
+    store.setItem(keyOf(car), JSON.stringify(look));
   } catch {
     // The browser won't store it, so it lasts until the page closes.
   }

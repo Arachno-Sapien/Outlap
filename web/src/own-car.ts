@@ -255,6 +255,12 @@ export function guessWheelbase({ front, rear }: Wheels, usual: number): number {
   return scale ? Number((apart * scale).toFixed(3)) : usual;
 }
 
+/** Karts are short, on wheels hardly bigger than a dinner plate. */
+export function isKartSized({ front, rear }: Wheels, wheelbase: number) {
+  const scale = wheelbase / (front.x - rear.x);
+  return wheelbase < 1.4 && ((front.radius + rear.radius) / 2) * scale < 0.18;
+}
+
 /** One wheel: its axle, its middle across the car, and which side it is on. */
 export interface Place {
   axle: Axle;

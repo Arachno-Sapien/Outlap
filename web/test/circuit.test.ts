@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { CarState } from "../src/car-state.ts";
 import { type Circuit, Lap } from "../src/circuit.ts";
 import { STEPS_PER_SECOND } from "../src/fixed-steps.ts";
-import { crossing, Run } from "../src/run.ts";
+import { boxOf, crossing, Run } from "../src/run.ts";
 import {
   distanceTo,
   fenced,
@@ -13,7 +13,7 @@ import {
   type Track,
 } from "../src/track.ts";
 import { KARI, TRACKS } from "../src/tracks.ts";
-import { box, driveAlong } from "./drive.ts";
+import { box, driveAlong, KARTS } from "./drive.ts";
 
 const circuit = KARI.circuit as Circuit;
 const middle = KARI.middle as Point[];
@@ -216,6 +216,17 @@ test("Kari can be driven for a whole lap without leaving the road", () => {
   assert.equal(run.offCourse, 0);
   // This driver is careful. Formula 4 cars take a little over a minute.
   near(run.result ?? 0, 85, 25);
+});
+
+test("both karts get round Kari without leaving the road", () => {
+  for (const kart of KARTS) {
+    const run = new Run(KARI, boxOf(kart));
+    const line = [...middle.slice(-4), ...round];
+    const slide = driveAlong(line, run, 9, kart);
+    console.log(`${kart.name} at Kari: ${run.result?.toFixed(1)} s`);
+    assert.equal(run.offCourse, 0, kart.name);
+    assert.ok(slide < 0.3, `${kart.name}: ${slide} rad sideways`);
+  }
 });
 
 test("every other track gets a fence that leaves the lanes clear", () => {

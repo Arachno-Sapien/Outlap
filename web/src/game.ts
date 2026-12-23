@@ -8,7 +8,7 @@ import type { Dash, Panel } from "./panel.ts";
 import { boxOf, Run } from "./run.ts";
 import type { RunPanel } from "./run-panel.ts";
 import type { Pose, TrackScene } from "./scene.ts";
-import { knockOf, levelsOf, type mountSound } from "./sound.ts";
+import { knockOf, levelsOf, type mountSound, voiceOf } from "./sound.ts";
 import type { CarSpec } from "./spec.ts";
 import { fenced, type Track } from "./track.ts";
 import { peakSlip, Sim } from "./wasm/outlap_wasm.js";
@@ -212,7 +212,7 @@ export class Game {
       const grass = this.#run.wheelsOnGrass;
       this.#shown.sound.play(
         levelsOf(state, controls, this.#spec, peakSlip(), grass),
-        this.#spec.powertrain.type,
+        voiceOf(this.#spec),
       );
       this.#shown.onFrame(state.speed, seconds);
     }
@@ -225,7 +225,9 @@ export class Game {
     const mix = (from: number, to: number) =>
       from + (to - from) * this.#steps.fraction;
     const { mass, cg_height } = this.#spec.chassis;
-    const lean = LEAN_PER_G / (mass * 9.81 * cg_height);
+    // A kart has no springs to lean on, only the give in its frame.
+    const soft = this.#spec.class === "kart" ? 0.35 : 1;
+    const lean = (soft * LEAN_PER_G) / (mass * 9.81 * cg_height);
     return {
       x: mix(a.state.x, b.state.x),
       y: mix(a.state.y, b.state.y),

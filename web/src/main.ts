@@ -1,10 +1,8 @@
-import cv from "../../cars/reference-cv.json" with { type: "json" };
-import ev from "../../cars/reference-ev.json" with { type: "json" };
 import { BestTimes } from "./best-times.ts";
 import { mountBodies } from "./bodies.ts";
 import { loadModel } from "./car.ts";
 import { CarStore } from "./car-store.ts";
-import { engineIn } from "./engines.ts";
+import { engineIn, motorIn } from "./engines.ts";
 import { Game } from "./game.ts";
 import { mountGarage } from "./garage.ts";
 import { mountGraphics, Pace } from "./graphics.ts";
@@ -23,6 +21,7 @@ import { linkButton, mountReceived } from "./sharing.ts";
 import { mountShowroom } from "./showroom.ts";
 import { mountSound } from "./sound.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
+import { FIRST_CAR, usualFor } from "./stock-cars.ts";
 import { mountTracks } from "./track-picker.ts";
 import { KARI, TRACKS } from "./tracks.ts";
 import init, { checkSpec, peakSlip } from "./wasm/outlap_wasm.js";
@@ -40,7 +39,7 @@ const loading = find("loading");
 try {
   const [model] = await Promise.all([
     // A box car drives just as well, so a missing model is no reason to stop.
-    loadModel("/cars/outlap-one.glb").catch((error: unknown) => {
+    loadModel(FIRST_CAR.file).catch((error: unknown) => {
       console.warn("Driving a box car, because the model didn't load.", error);
       return undefined;
     }),
@@ -48,7 +47,8 @@ try {
   ]);
   const scene = new TrackScene(find<HTMLCanvasElement>("view"), model);
 
-  const defaults = { ev: ev as CarSpec, cv: cv as CarSpec };
+  // These follow the car in use, so they are changed and not replaced.
+  const defaults = { ...FIRST_CAR.usual };
   const check = (spec: unknown): SpecError | undefined => {
     // Nothing at all has no JSON, and isn't a car either.
     const error = checkSpec(JSON.stringify(spec) ?? "null");
@@ -71,8 +71,6 @@ try {
   const isBusy = () =>
     dialog.open || wheelDialog.open || designer.open || bodies.isFitting;
 
-  const look = loadLook(store);
-  scene.setLook(look);
   const showroom = mountShowroom(scene, find("view"));
   const bodies = await mountBodies({
     root: find("bodies"),
@@ -88,6 +86,7 @@ try {
       drive(spec, true);
       garage.refresh();
     },
+    onStock: ({ id, look }) => garage.paint(loadLook(store, id, look)),
     fit: async (file) => {
       const page = find("page-car");
       const { bringCar } = await import("./fitting.ts");
@@ -96,7 +95,7 @@ try {
           root: find("fitting"),
           view: find("view"),
           scene,
-          usual: { ev, cv }[setups.current.powertrain.type] as CarSpec,
+          usualFor: (kind) => usualFor(kind)[setups.current.powertrain.type],
           check,
           onReady: () => {
             page.classList.add("fitting");
@@ -112,6 +111,9 @@ try {
   });
   if (bodies.start) setups.setCurrent(bodies.start);
   setups.onChange = (spec) => bodies.keep(spec);
+  const { id: carId, look: usualLook } = bodies.stock ?? FIRST_CAR;
+  const look = loadLook(store, carId, usualLook);
+  if (bodies.stock) scene.setLook(look);
   const pages = mountPages(find, {
     canLeave: () => !isBusy(),
     onOpen: (page) => {
@@ -151,8 +153,13 @@ try {
     if (!hasNewBody && JSON.stringify(spec) === JSON.stringify(driven)) return;
     driven = spec;
     game.setCar(spec);
-    sound.setCylinders(engineIn(spec)?.cylinders ?? 4);
+    tuneSound(spec);
   };
+  const tuneSound = (spec: CarSpec) =>
+    sound.tune({
+      cylinders: engineIn(spec)?.cylinders,
+      motors: motorIn(spec)?.count,
+    });
   const pace = new Pace(() => graphics.use("light"));
   const sound = mountSound(store);
   const game = new Game(
@@ -182,7 +189,7 @@ try {
     () => pages.open !== "race" || isBusy(),
   );
 
-  sound.setCylinders(engineIn(driven)?.cylinders ?? 4);
+  tuneSound(driven);
   const garage = mountGarage(find("garage"), {
     defaults,
     look,
@@ -194,17 +201,18 @@ try {
     },
     onLook: (next) => {
       scene.setLook(next);
-      saveLook(store, next);
+      if (bodies.stock) saveLook(store, bodies.stock.id, next);
     },
     onSettings: () => {
       // The engine may have been changed on the page since it was last open.
       settings.discard();
       dialog.showModal();
     },
-    isOwn: () => bodies.isOwn,
+    usualLook: () => bodies.stock?.look,
+    kinds: () => bodies.stock?.kinds ?? ["ev", "cv"],
     link: linkButton("Copy a link to this set-up", () => ({
       shared: { spec: setups.current, look: garage.look },
-      said: bodies.isOwn
+      said: !bodies.stock
         ? "It has the set-up, but not your 3D model. To share that, save it to a file and send it."
         : "It has the set-up and the colours.",
     })),
@@ -297,26 +305,28 @@ try {
     root: find("received"),
     isValid,
     describe: ({ spec, track }) => {
-      const engine = engineIn(spec)?.name;
-      const kind = { ev: "electric", cv: engine ?? "with its own engine" };
+      const drive = (motorIn(spec) ?? engineIn(spec))?.name.toLowerCase();
+      const what = spec.class === "kart" ? "A kart" : "A set-up";
       const own = typeof track === "object";
       const name = own
         ? track.name
         : TRACKS.find(({ id }) => id === track)?.name;
       return [
-        `A set-up: ${spec.name}, ${kind[spec.powertrain.type]}, ${spec.chassis.mass.toFixed(0)} kg`,
+        `${what}: ${spec.name}, ${drive ?? "tuned by a player"}, ${spec.chassis.mass.toFixed(0)} kg`,
         ...(name ? [`A track: ${name}${own ? ", made by a player" : ""}`] : []),
       ];
     },
     onTake: async ({ spec, look, track }) => {
-      const before = { look: garage.look, track: tracks.chosen() };
+      const before = tracks.chosen();
       const undoCar = await bodies.useStock(spec);
+      // Undoing puts the colours back on the car that they were taken from.
+      const [car, colours] = [bodies.stock?.id ?? "", garage.look];
       garage.paint(look);
       if (track) tracks.take(track);
-      return () => {
-        undoCar();
-        garage.paint(before.look);
-        tracks.take(before.track);
+      return async () => {
+        saveLook(store, car, colours);
+        await undoCar();
+        tracks.take(before);
       };
     },
   });

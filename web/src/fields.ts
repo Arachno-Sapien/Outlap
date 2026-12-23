@@ -139,7 +139,7 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
     title: "Car",
     fields: [
       text("name", "Name", "Setups are saved under this name."),
-      choice("class", "Class", "Karts get their own handling later.", [
+      choice("class", "Class", "A kart has a solid rear axle and no springs.", [
         ["formula", "Formula"],
         ["kart", "Kart"],
       ]),

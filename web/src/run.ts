@@ -14,8 +14,11 @@ import {
   type Track,
 } from "./track.ts";
 
-/** How far the nose sticks out in front of the front axle, m. */
-export const NOSE = 0.725;
+/** How far the body sticks out past the axles, m. */
+export const overhangOf = ({ class: kind, tyres }: CarSpec) =>
+  kind === "kart"
+    ? { nose: 0.48, tail: 0.4 }
+    : { nose: 0.725, tail: tyres.radius };
 /** Half the width of a cone's base, m. */
 const CONE_SIZE = 0.115;
 
@@ -30,13 +33,15 @@ export interface CarBox {
 }
 
 /** One plain box stands in for the whole car, whatever it looks like. */
-export function boxOf({ chassis, tyres }: CarSpec): CarBox {
+export function boxOf(spec: CarSpec): CarBox {
+  const { chassis, tyres } = spec;
+  const { nose, tail } = overhangOf(spec);
   const { wheelbase, front_weight, track_front, track_rear } = chassis;
   const front = wheelbase * (1 - front_weight);
   const rear = front - wheelbase;
   return {
-    front: front + NOSE,
-    back: tyres.radius - rear,
+    front: front + nose,
+    back: tail - rear,
     side: (Math.max(track_front, track_rear) + tyres.width) / 2,
     wheels: [
       { x: front, y: track_front / 2 },

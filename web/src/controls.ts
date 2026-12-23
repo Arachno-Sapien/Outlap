@@ -31,6 +31,11 @@ const KEY_STEER_TIME = 0.1;
 /** Time to press a pedal all the way with a key, and to come off it, s. */
 const PRESS_TIME = 0.25;
 const LIFT_TIME = 0.08;
+/**
+ * How much of the front tyres' grip the keys and sticks ask for in a kart. It is
+ * so short and light that all of it would bring the tail round.
+ */
+const KART_GRIP = 0.7;
 /** Below this speed full lock is allowed, for turning round, m/s. */
 const PARKING_SPEED = 6;
 
@@ -75,8 +80,16 @@ export class Hands {
       Math.max(...wheels.map(size));
     // Spinning up a tyre that is already sliding sideways is what starts a spin,
     // so the throttle minds both kinds of slip.
-    const poweredSlide = worst(car.wheels.slice(2), (wheel) =>
-      Math.hypot(wheel.slipRatio, Math.tan(wheel.slipAngle)),
+    // On a kart's solid axle the inside wheel has to slip, and it hardly touches
+    // the road, so there a wheel counts for as much as it carries.
+    const rears = car.wheels.slice(2);
+    const share = rears.reduce((sum, { load }) => sum + load, 0) / 2 || 1;
+    const matters = ({ load }: WheelState) =>
+      this.#spec.class === "kart" ? Math.min(load / share, 1) : 1;
+    const poweredSlide = worst(
+      rears,
+      (wheel) =>
+        Math.hypot(wheel.slipRatio, Math.tan(wheel.slipAngle)) * matters(wheel),
     );
     // Brakes ease off so that a wheel doesn't lock and can still steer. One that
     // is far past its sideways grip can't steer anyway, so there it may lock.
@@ -113,7 +126,9 @@ export class Hands {
     // Going backwards there is no sensible direction to follow.
     const travel = car.forward > 1 ? Math.atan2(sideways, car.forward) : 0;
     const slowness = PARKING_SPEED / Math.max(car.speed, 1);
-    const angle = travel + turn * this.#peakSlip * Math.max(slowness, 1);
+    const share = this.#spec.class === "kart" ? KART_GRIP : 1;
+    const angle =
+      travel + turn * share * this.#peakSlip * Math.max(slowness, 1);
 
     const lock = this.#spec.steering.max_angle;
     return towards(

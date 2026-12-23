@@ -4,6 +4,7 @@
  */
 export interface CarSpec {
   name: string;
+  class: "formula" | "kart";
   chassis: {
     mass: number;
     wheelbase: number;
@@ -20,6 +21,8 @@ export interface CarSpec {
     gear_ratios?: number[];
     final_drive?: number;
     gear_ratio?: number;
+    /** The most the battery gives a motor, W. */
+    power_limit?: number;
     /** Speed in rad/s and torque in N m. */
     torque_curve?: number[][];
   };

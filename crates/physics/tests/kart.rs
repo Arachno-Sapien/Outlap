@@ -45,14 +45,15 @@ fn cornering(car: &Car, radius: f64, g: f64) -> State {
 fn both_rear_wheels_always_turn_together() {
     for json in [KART_EV, KART_CV] {
         let car = kart(json, |_| ());
-        let (mut state, mut fastest) = (State::default(), 0.0_f64);
-        for step in 0..4800 {
-            state = car.step(&state, &scripted_inputs(step), DT);
-            let [_, _, left, right] = state.wheel_speeds;
-            assert_eq!(left, right, "step {step}");
-            fastest = fastest.max(speed(&state));
+        // From speed and from a standstill, with the wheel going from lock to lock.
+        for start in [15.0, 0.0] {
+            let mut state = rolling(start, car.spec().tyres.radius);
+            for step in 0..4800 {
+                state = car.step(&state, &scripted_inputs(step), DT);
+                let [_, _, left, right] = state.wheel_speeds;
+                assert_eq!(left, right, "step {step}");
+            }
         }
-        assert!(fastest > 5.0, "{fastest}");
     }
 }
 
@@ -72,6 +73,8 @@ fn loads_move_between_the_wheels_as_in_a_published_model() {
         spec.chassis.front_weight = 0.4;
         spec.chassis.wheelbase = 1.05;
         spec.chassis.cg_height = 0.25;
+        // Even front and back, before what the steering does.
+        spec.chassis.front_roll_stiffness = 0.5;
         (spec.chassis.track_front, spec.chassis.track_rear) = (1.12, 1.12);
         spec.chassis.yaw_inertia = Some(22.0);
         spec.tyres.friction = 2.2;
