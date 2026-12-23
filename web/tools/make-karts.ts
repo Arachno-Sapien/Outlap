@@ -47,6 +47,7 @@ import {
   wing,
   writeCar,
 } from "./build.ts";
+import { suitOver } from "./glove.ts";
 import { makeSteeringWheel, tinted } from "./steering-wheel.ts";
 
 // ------------------------------------------------------------- flat bodywork
@@ -241,11 +242,6 @@ function addSeat(part: Part, rows: [x: number, z: number, half: number][]) {
   part.add("carbon", ...twoSided(points));
 }
 
-const limb = (from: Point3, to: Point3, radius: number) => [
-  rod(from, to, radius, 12),
-  ball(to, [radius, radius, radius], 12),
-];
-
 /** Puts the parts together under the names that the game looks for. */
 async function assemble(
   name: string,
@@ -289,7 +285,7 @@ async function assemble(
 
 // ------------------------------------------------------------ electric kart
 
-function makeElectric(): Part {
+async function makeElectric(): Promise<Part> {
   const body = new Part();
   const front = ev.chassis.wheelbase / 2;
   const rear = -front;
@@ -615,14 +611,31 @@ function makeElectric(): Part {
   ]);
   const head: Point3 = [-0.29, 0, 0.8];
   addHelmet(body, head);
-  body.add("suit", ball([-0.27, 0, 0.43], [0.13, 0.17, 0.24]));
-  body.add("suit", ball([-0.28, 0, 0.64], [0.07, 0.075, 0.08], 14));
-  body.both(
+  body.add(
     "suit",
-    ball([-0.27, 0.17, 0.57], [0.07, 0.065, 0.07], 14),
-    ...limb([-0.27, 0.18, 0.57], [-0.08, 0.215, 0.43], 0.043),
-    ...limb([-0.18, 0.1, 0.19], [0.17, 0.15, 0.32], 0.062),
-    ...limb([0.17, 0.15, 0.32], [0.55, 0.1, 0.17], 0.045),
+    await suitOver([
+      [
+        [-0.25, 0.07, 0.23, 0.115],
+        [-0.26, 0.07, 0.42, 0.115],
+        [-0.275, 0.085, 0.555, 0.09],
+      ],
+      [
+        [-0.28, 0, 0.59, 0.075],
+        [-0.29, 0, 0.7, 0.058],
+      ],
+      [
+        [-0.28, 0.155, 0.565, 0.062],
+        [-0.19, 0.2, 0.505, 0.051],
+        [-0.08, 0.215, 0.43, 0.043],
+      ],
+      [
+        [-0.2, 0.085, 0.2, 0.078],
+        [0, 0.125, 0.268, 0.068],
+        [0.17, 0.15, 0.32, 0.057],
+        [0.36, 0.125, 0.245, 0.052],
+        [0.55, 0.1, 0.17, 0.039],
+      ],
+    ]),
   );
   body.both("crimson", ball([0.6, 0.1, 0.17], [0.07, 0.036, 0.045], 12));
   body.add("gunmetal", rod([0.13, 0, 0.47], [0.5, 0, 0.16], 0.011));
@@ -631,7 +644,7 @@ function makeElectric(): Part {
 
 // ---------------------------------------------------------------- superkart
 
-function makeSuperkart(): Part {
+async function makeSuperkart(): Promise<Part> {
   const body = new Part();
   /** How far painted panels bulge, as a share of their width. */
   const ROUND = 0.07;
@@ -1074,13 +1087,29 @@ function makeSuperkart(): Part {
 
   // The driver lies back, with little more than a helmet in the wind.
   addHelmet(body, [-0.2, 0, 0.665]);
-  body.add("suit", ball([-0.17, 0, 0.35], [0.24, 0.17, 0.15]));
-  body.add("suit", ball([-0.24, 0, 0.52], [0.07, 0.075, 0.08], 14));
-  body.both(
+  body.add(
     "suit",
-    ball([-0.2, 0.17, 0.45], [0.07, 0.065, 0.065], 14),
-    ...limb([-0.2, 0.18, 0.45], [-0.02, 0.23, 0.39], 0.041),
-    ...limb([0, 0.1, 0.19], [0.32, 0.13, 0.27], 0.058),
+    await suitOver([
+      [
+        [0.02, 0.07, 0.24, 0.1],
+        [-0.12, 0.07, 0.33, 0.105],
+        [-0.22, 0.08, 0.43, 0.085],
+      ],
+      [
+        [-0.23, 0, 0.45, 0.075],
+        [-0.21, 0, 0.57, 0.058],
+      ],
+      [
+        [-0.21, 0.15, 0.45, 0.06],
+        [-0.12, 0.2, 0.425, 0.05],
+        [-0.02, 0.23, 0.39, 0.043],
+      ],
+      [
+        [0, 0.09, 0.2, 0.07],
+        [0.16, 0.12, 0.25, 0.062],
+        [0.32, 0.13, 0.27, 0.054],
+      ],
+    ]),
   );
   body.add("gunmetal", rod([0.17, 0, 0.435], [0.45, 0, 0.2], 0.011));
   return body;
@@ -1091,7 +1120,7 @@ function makeSuperkart(): Part {
 // The rear tyres are bigger. The physics works with the size in between.
 const electric = await assemble(
   "Electric_Kart",
-  makeElectric(),
+  await makeElectric(),
   ev,
   {
     front: makeWheel(0.13, 0.13, 5),
@@ -1105,7 +1134,7 @@ await writeCar(electric, "kart-electric.glb");
 
 const superkart = await assemble(
   "Superkart",
-  makeSuperkart(),
+  await makeSuperkart(),
   cv,
   {
     front: makeWheel(0.135, 0.145, 6),

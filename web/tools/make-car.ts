@@ -39,6 +39,7 @@ import {
   wing,
   writeCar,
 } from "./build.ts";
+import { suitOver } from "./glove.ts";
 import { makeSteeringWheel } from "./steering-wheel.ts";
 
 const { wheelbase, track_front, track_rear } = reference.chassis;
@@ -677,11 +678,27 @@ body.add("suit", box([0.045, 0.2, 0.16], [-0.362, 0, 0.83], -0.08));
 // The driver leans back, arms out to the wheel.
 const HEAD: Point3 = [-0.205, 0, 0.815];
 addHelmet(body, HEAD);
-body.add("suit", ball([-0.17, 0, 0.55], [0.15, 0.2, 0.19]));
-body.both(
+body.add(
   "suit",
-  ball([-0.18, 0.17, 0.6], [0.075, 0.07, 0.075], 14),
-  rod([-0.18, 0.18, 0.59], [0.0, 0.205, 0.5], 0.043, 12),
+  await suitOver(
+    [
+      [
+        [-0.16, 0.075, 0.42, 0.11],
+        [-0.17, 0.08, 0.55, 0.115],
+        [-0.185, 0.085, 0.62, 0.085],
+      ],
+      [
+        [-0.19, 0, 0.63, 0.075],
+        [-0.2, 0, 0.72, 0.06],
+      ],
+      [
+        [-0.185, 0.155, 0.615, 0.062],
+        [-0.1, 0.195, 0.56, 0.051],
+        [0, 0.205, 0.5, 0.044],
+      ],
+    ],
+    0.18,
+  ),
 );
 
 // ---------------------------------------------------------------- suspension

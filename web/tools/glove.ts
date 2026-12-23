@@ -1,4 +1,4 @@
-// The driver's gloves and sleeves. A hand has no flat sides to build from, so it is
+// What the driver wears. A hand has no flat sides to build from, so it is
 // described by how far any point is from its bones, and then a skin is pulled over
 // that. The bones are those of a left hand closed round the rim of the wheel.
 //
@@ -22,8 +22,10 @@ function join(a: number, b: number, fillet: number): number {
   return Math.min(a, b) - (near * near * fillet) / 4;
 }
 
+type Joint = [...Point3, thick: number];
+
 /** A row of bones, each with how thick the flesh is round its ends. */
-function limb(...joints: [...Point3, thick: number][]): Field {
+function limb(...joints: Joint[]): Field {
   const ends = joints.map(([x, y, z, thick]) => ({
     at: new Vector3(x, y, z),
     thick,
@@ -295,6 +297,37 @@ function thinned(triangles: Triangle[], share: number, field: Field) {
     used.map((point) => outOf(field, point)),
   );
   return shape.setIndex(order);
+}
+
+/**
+ * A racing suit over a body with these limbs. Each is given for the left side, or
+ * for the middle, and is mirrored if it is off to the left. `share` is how many of
+ * the triangles to keep, which can be few where most of it is out of sight.
+ */
+export async function suitOver(
+  limbs: Joint[][],
+  share = 0.3,
+): Promise<BufferGeometry> {
+  await MeshoptSimplifier.ready;
+  const both = limbs.flatMap((joints) => [
+    joints,
+    ...(joints.some(([, y]) => y > 0)
+      ? [joints.map(([x, y, z, thick]): Joint => [x, -y, z, thick])]
+      : []),
+  ]);
+  const bones = both.map((joints) => limb(...joints));
+  const skin: Field = (at) => {
+    const flesh = bones.reduce((sum, one) => join(sum, one(at), 0.045), 1);
+    // Cloth hangs in folds, mostly across the body.
+    const fold = Math.sin(at.z * 74 + 2.2 * Math.sin(at.y * 17) + at.x * 31);
+    return flesh - 0.0022 * fold;
+  };
+  const [low, high] = [new Vector3(9, 9, 9), new Vector3(-9, -9, -9)];
+  for (const [x, y, z, thick] of both.flat()) {
+    low.min(new Vector3(x, y, z).subScalar(thick + 0.02));
+    high.max(new Vector3(x, y, z).addScalar(thick + 0.02));
+  }
+  return thinned(skinOver(skin, low, high, 0.0125), share, skin);
 }
 
 /** A left glove, for an arm that comes from this direction. */
