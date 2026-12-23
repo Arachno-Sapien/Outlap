@@ -67,6 +67,11 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
     element.addEventListener("pointerdown", onTap);
     return element;
   };
+  const gear = (text: string, label: string, by: 1 | -1) => {
+    const element = tap(text, label, () => shift(by));
+    element.dataset.shift = String(by);
+    return element;
+  };
   const keys = [
     drive("throttle", "up", "Accelerate"),
     drive("brake", "down", "Brake"),
@@ -81,8 +86,8 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
       make(
         "div",
         { className: "gears" },
-        tap("G−", "Gear down", () => shift(-1)),
-        tap("G+", "Gear up", () => shift(1)),
+        gear("G−", "Gear down", -1),
+        gear("G+", "Gear up", 1),
       ),
       up,
       down,
@@ -101,10 +106,10 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
       key.classList.toggle("held", held.has(key.dataset.key as Action));
     }
   };
-  const keyAt = ({ clientX, clientY }: PointerEvent) =>
-    document
-      .elementFromPoint(clientX, clientY)
-      ?.closest<HTMLElement>("#touch [data-key]")?.dataset.key as
+  const under = ({ clientX, clientY }: PointerEvent) =>
+    document.elementFromPoint(clientX, clientY);
+  const keyAt = (event: PointerEvent) =>
+    under(event)?.closest<HTMLElement>("#touch [data-key]")?.dataset.key as
       | Action
       | undefined;
   root.addEventListener("pointerdown", (event) => {
@@ -116,14 +121,26 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
     fingers.put(event.pointerId, key);
     show();
   });
+  /** The gear button that each finger has slid onto. */
+  const slidOnto = new Map<number, HTMLElement>();
   root.addEventListener("pointermove", (event) => {
-    if (!fingers.has(event.pointerId)) return;
-    fingers.put(event.pointerId, keyAt(event));
+    const finger = event.pointerId;
+    if (!fingers.has(finger)) return;
+    fingers.put(finger, keyAt(event));
     show();
+    // The thumb on the throttle can change gear without letting go of it.
+    const gear = under(event)?.closest<HTMLElement>("#touch [data-shift]");
+    if (!gear) {
+      slidOnto.delete(finger);
+    } else if (slidOnto.get(finger) !== gear) {
+      slidOnto.set(finger, gear);
+      shift(gear.dataset.shift === "1" ? 1 : -1);
+    }
   });
   for (const end of ["pointerup", "pointercancel"] as const) {
     root.addEventListener(end, (event) => {
       fingers.lift(event.pointerId);
+      slidOnto.delete(event.pointerId);
       show();
     });
   }

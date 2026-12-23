@@ -319,6 +319,7 @@ try {
   });
   let isTouch = false;
   let isInside = false;
+  let isSwapped = false;
   let isQuiet = false;
   /** Keeps the panels off the thumbs, the road and the steering wheel. */
   const arrange = () => {
@@ -327,8 +328,9 @@ try {
       // the car is moving.
       const isTall = innerHeight > innerWidth;
       const down = isTall ? (isQuiet ? 0.13 : 0.45) : 0;
-      panels.place("dash", 0, down);
-      panels.place("map", 1, down);
+      // The gears reach higher than the steering, so the smaller one goes there.
+      panels.place("dash", isSwapped ? 1 : 0, down);
+      panels.place("map", isSwapped ? 0 : 1, down);
       panels.place("controls", 0.5, 0.3);
     } else {
       panels.place("dash", isInside ? 1 : 0.5, isInside ? 0 : 1);
@@ -373,20 +375,24 @@ try {
       },
     });
     panels.addButton(buttons.element);
-    for (const [key, text, title, className] of [
-      ["swapped", "Swap sides", "Pedals on the right", "swapped"],
-      ["big", "Bigger buttons", "For big hands and big screens", "big"],
-    ] as const) {
-      const choice = mountSwitch({
-        store,
-        key: `outlap.touch-${key}`,
-        text,
-        title,
-        usual: false,
-        onChange: (isOn) => find("touch").classList.toggle(className, isOn),
-      });
-      touchChoices.push(choice.element);
-    }
+    const choice = (
+      key: string,
+      text: string,
+      title: string,
+      onChange: (isOn: boolean) => void,
+    ) =>
+      mountSwitch({ store, key, text, title, usual: false, onChange }).element;
+    const pads = find("touch").classList;
+    touchChoices.push(
+      choice("outlap.swapped", "Swap sides", "Pedals on the right", (isOn) => {
+        isSwapped = isOn;
+        pads.toggle("swapped", isOn);
+        arrange();
+      }),
+      choice("outlap.big", "Bigger buttons", "For big hands", (isOn) => {
+        pads.toggle("big", isOn);
+      }),
+    );
   }
   addEventListener("keydown", (event) => {
     const isTyping = event.target instanceof HTMLInputElement;

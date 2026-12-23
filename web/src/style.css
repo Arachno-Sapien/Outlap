@@ -958,7 +958,8 @@ section {
 }
 
 #touch.big {
-  --key: clamp(5rem, 22vmin, 8.5rem);
+  /* Four rows of buttons have to fit below the speed on a phone on its side. */
+  --key: min(clamp(5rem, 22vmin, 8.5rem), 18.5vh);
 }
 
 #touch.swapped {
@@ -1000,19 +1001,29 @@ section {
 
 #touch .tap {
   width: auto;
-  height: 2.75rem;
+  height: 3rem;
   font-size: 1.25rem;
   font-weight: 600;
 }
 
+/* Wider than the pedals, which stay at the edge of the screen. */
+.pads:first-child {
+  justify-items: start;
+}
+
+.swapped .pads:first-child {
+  justify-items: end;
+}
+
 .gears {
-  display: none;
-  grid-template-columns: 1fr 1fr;
+  display: grid;
+  grid-template-columns: repeat(2, calc(var(--key) * 0.8));
   gap: 0.5rem;
 }
 
-.has-gears .gears {
-  display: grid;
+/* A car with one gear has nothing to change to. */
+body:not(.has-gears) .gears {
+  opacity: 0.4;
 }
 
 #touch svg {
