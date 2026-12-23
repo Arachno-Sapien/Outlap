@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "name": "Electric kart",
+  "class": "kart",
+  "chassis": {
+    "mass": 155,
+    "wheelbase": 1.05,
+    "track_front": 1.08,
+    "track_rear": 1.12,
+    "cg_height": 0.25,
+    "front_weight": 0.42,
+    "yaw_inertia": 20,
+    "front_roll_stiffness": 0.5
+  },
+  "tyres": {
+    "compound": "kart",
+    "radius": 0.135,
+    "width": 0.15,
+    "friction": 1.55,
+    "load_sensitivity": 0.12
+  },
+  "aero": { "drag_area": 0.55, "downforce_area": 0, "front_downforce": 0.5 },
+  "brakes": { "max_force": 2200, "front_bias": 0 },
+  "steering": { "max_angle": 0.45 },
+  "differential": { "lock": 1 },
+  "powertrain": {
+    "type": "ev",
+    "torque_curve": [
+      [0, 60],
+      [167, 60],
+      [419, 24],
+      [545, 16]
+    ],
+    "power_limit": 10000,
+    "gear_ratio": 2.6,
+    "efficiency": 0.9
+  }
+}

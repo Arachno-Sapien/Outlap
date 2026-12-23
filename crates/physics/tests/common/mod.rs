@@ -7,6 +7,8 @@ use std::f64::consts::PI;
 
 pub const EV: &str = include_str!("../../../../cars/reference-ev.json");
 pub const CV: &str = include_str!("../../../../cars/reference-cv.json");
+pub const KART_EV: &str = include_str!("../../../../cars/kart-ev.json");
+pub const KART_CV: &str = include_str!("../../../../cars/kart-cv.json");
 
 /// Radius of the skidpad driving line, m.
 pub const SKIDPAD_RADIUS: f64 = 9.125;

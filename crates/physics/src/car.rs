@@ -3,11 +3,16 @@
 //! The body moves along the ground and turns, but has no suspension. Its pitch
 //! and roll appear only as load moving between the wheels. Flat ground only.
 //!
+//! A kart differs in three ways. Its rear wheels sit on one solid axle, so they
+//! always turn together. Its frame is the only spring it has. And its steering
+//! tilts the front wheels so far that turning them lifts the inside rear wheel,
+//! which is what lets a solid axle go round a corner at all.
+//!
 //! Left out for now: engine braking, the inertia of the motor or engine,
 //! suspension travel, and tipping over.
 
 use crate::powertrain::SHIFT_TIME;
-use crate::spec::{CarSpec, SpecError};
+use crate::spec::{CarSpec, Class, SpecError};
 use crate::tyre::Tyre;
 
 /// The fixed timestep, s. Drawing is interpolated between steps.
@@ -24,10 +29,20 @@ const AIR_DENSITY: f64 = 1.2;
 /// One wheel with its tyre and brake disc, kg m^2. Formula Student wheels are
 /// quoted at 0.14 to 0.24.
 const WHEEL_INERTIA: f64 = 0.2;
+/// A kart's wheel, with its share of the axle: about 3 kg, mostly in a tyre with
+/// a radius of 0.13 m, so 0.7 m r^2.
+const KART_WHEEL_INERTIA: f64 = 0.035;
 /// Rolling resistance force divided by load.
 const ROLLING_RESISTANCE: f64 = 0.015;
 /// How long the body takes to lean, s. Published figures are 0.06 to 0.1.
 const LOAD_TRANSFER_LAG: f64 = 0.07;
+/// A kart has only its frame and tyres to lean on, which give way much less.
+const KART_LOAD_TRANSFER_LAG: f64 = 0.025;
+/// How far steering lifts a kart's inside rear wheel: the load moved across the
+/// rear axle for each radian of steering, as a share of the weight. The front
+/// axle moves as much the other way. From a published model of a 170 kg kart,
+/// where 20 kg moves in a corner of 15 m, which takes about 0.07 rad.
+const KART_LIFT: f64 = 1.7;
 
 /// What the driver is doing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -143,6 +158,9 @@ pub struct Car {
     wheel_positions: [[f64; 2]; 4],
     /// See `slip_floor`. Multiplied by the substep to get a speed.
     slip_floor_rate: f64,
+    /// One wheel, kg m^2.
+    wheel_inertia: f64,
+    load_transfer_lag: f64,
 }
 
 impl Car {
@@ -155,7 +173,19 @@ impl Car {
             (spec.chassis.track_front / 2.0, spec.chassis.track_rear / 2.0);
         let wheel_positions =
             [[front, half_front], [front, -half_front], [rear, half_rear], [rear, -half_rear]];
-        let mut car = Self { spec, tyre, yaw_inertia, wheel_positions, slip_floor_rate: 0.0 };
+        let (wheel_inertia, load_transfer_lag) = match spec.class {
+            Class::Formula => (WHEEL_INERTIA, LOAD_TRANSFER_LAG),
+            Class::Kart => (KART_WHEEL_INERTIA, KART_LOAD_TRANSFER_LAG),
+        };
+        let mut car = Self {
+            spec,
+            tyre,
+            yaw_inertia,
+            wheel_positions,
+            slip_floor_rate: 0.0,
+            wheel_inertia,
+            load_transfer_lag,
+        };
         car.slip_floor_rate = car.slip_floor_rate();
         Ok(car)
     }
@@ -198,8 +228,9 @@ impl Car {
         let forward = cos * state.velocity[0] + sin * state.velocity[1];
         let left = cos * state.velocity[1] - sin * state.velocity[0];
 
-        let loads = self.wheel_loads(forward, state.pitch_moment, state.roll_moment);
-        let contacts = self.contacts(state, inputs.steer, forward, left);
+        let steer = inputs.steer * self.spec.steering.max_angle;
+        let loads = self.wheel_loads(forward, state.pitch_moment, state.roll_moment, steer);
+        let contacts = self.contacts(state, steer, forward, left);
         let floor = self.slip_floor_rate * h;
         state.wheel_speeds = self.wheel_speeds_after(state, inputs, &contacts, &loads, h);
 
@@ -230,7 +261,7 @@ impl Car {
         // above it. Tyre forces, not mass times acceleration: drag acts at about
         // the height of the centre of gravity and so tips nothing.
         // The body needs a moment to lean, so the moments follow with a lag.
-        let follow = h / (LOAD_TRANSFER_LAG + h);
+        let follow = h / (self.load_transfer_lag + h);
         state.pitch_moment += (force_x * chassis.cg_height - state.pitch_moment) * follow;
         state.roll_moment += (force_y * chassis.cg_height - state.roll_moment) * follow;
 
@@ -255,8 +286,15 @@ impl Car {
         state.heading += h * state.yaw_rate;
     }
 
-    /// Force on each tyre, N. Always adds up to weight plus downforce.
-    fn wheel_loads(&self, forward: f64, pitch_moment: f64, roll_moment: f64) -> [f64; 4] {
+    /// Force on each tyre, N. Always adds up to weight plus downforce. `steer` is
+    /// the angle of the front wheels, rad.
+    fn wheel_loads(
+        &self,
+        forward: f64,
+        pitch_moment: f64,
+        roll_moment: f64,
+        steer: f64,
+    ) -> [f64; 4] {
         let (chassis, aero) = (&self.spec.chassis, &self.spec.aero);
         let weight = chassis.mass * GRAVITY;
         // Downforce = 1/2 rho ClA v^2, from the air coming from ahead.
@@ -273,7 +311,12 @@ impl Car {
         // inside wheel, and then the stiff chassis hands the rest to the other.
         let most_front = front * chassis.track_front / 2.0;
         let most_rear = rear * chassis.track_rear / 2.0;
-        let front_share = roll_moment * chassis.front_roll_stiffness;
+        let mut front_share = roll_moment * chassis.front_roll_stiffness;
+        if self.spec.class == Class::Kart {
+            // Steering left pushes the left front wheel down and lifts the right
+            // one. The stiff frame passes that on to the rear the other way round.
+            front_share -= KART_LIFT * weight * steer * chassis.track_rear / 2.0;
+        }
         let rear_share = roll_moment - front_share;
         let front_moment =
             (front_share + excess(rear_share, most_rear)).clamp(-most_front, most_front);
@@ -296,7 +339,7 @@ impl Car {
     fn contacts(&self, state: &State, steer: f64, forward: f64, left: f64) -> [Contact; 4] {
         // Both front wheels turn by the same angle. Real cars steer the inside
         // wheel differently, but it hardly changes the lap time.
-        let (steer_sin, steer_cos) = libm::sincos(steer * self.spec.steering.max_angle);
+        let (steer_sin, steer_cos) = libm::sincos(steer);
         std::array::from_fn(|i| {
             let (sin, cos) = if i < 2 { (steer_sin, steer_cos) } else { (0.0, 1.0) };
             // Velocity of a point on a turning body: v + yaw_rate x arm.
@@ -339,11 +382,11 @@ impl Car {
             let slip = contacts[i].slip(radius * state.wheel_speeds[i], self.slip_floor_rate * h);
             self.tyre.drag_per_speed(loads[i], slip.speed(), slip.rolling)
         });
-        let inertia = drag.map(|drag| WHEEL_INERTIA + h * radius * radius * drag);
+        let inertia = drag.map(|drag| self.wheel_inertia + h * radius * radius * drag);
         let mut speeds: [f64; 4] = std::array::from_fn(|i| {
             let drive = if i < 2 { 0.0 } else { drive / 2.0 };
             let road = radius * drag[i] * contacts[i].along;
-            (WHEEL_INERTIA * state.wheel_speeds[i] + h * (drive + road)) / inertia[i]
+            (self.wheel_inertia * state.wheel_speeds[i] + h * (drive + road)) / inertia[i]
         });
 
         // The rev limiter takes back whatever drive would turn the axle past its
@@ -356,23 +399,37 @@ impl Car {
         speeds[2] -= taken_back / inertia[2];
         speeds[3] -= taken_back / inertia[3];
 
-        // The differential is a clutch between the rear wheels. It drags them
-        // towards the same speed, moving up to a set share of the drive torque
-        // from the faster wheel to the slower one.
-        let to_match = (speeds[2] - speeds[3]) / (1.0 / inertia[2] + 1.0 / inertia[3]);
-        let most = h * self.spec.differential.lock * drive;
-        let moved = to_match.clamp(-most, most);
-        speeds[2] -= moved / inertia[2];
-        speeds[3] += moved / inertia[3];
+        let is_solid = self.spec.class == Class::Kart;
+        if is_solid {
+            // One axle has one speed, which keeps the spin of both wheels.
+            let together =
+                (speeds[2] * inertia[2] + speeds[3] * inertia[3]) / (inertia[2] + inertia[3]);
+            (speeds[2], speeds[3]) = (together, together);
+        } else {
+            // The differential is a clutch between the rear wheels. It drags them
+            // towards the same speed, moving up to a set share of the drive torque
+            // from the faster wheel to the slower one.
+            let to_match = (speeds[2] - speeds[3]) / (1.0 / inertia[2] + 1.0 / inertia[3]);
+            let most = h * self.spec.differential.lock * drive;
+            let moved = to_match.clamp(-most, most);
+            speeds[2] -= moved / inertia[2];
+            speeds[3] += moved / inertia[3];
+        }
 
         // Brakes and rolling resistance are friction: they can stop a wheel but
         // never turn it backwards. That also covers locking up and standing still.
         let brakes = &self.spec.brakes;
-        for i in 0..4 {
+        let friction: [f64; 4] = std::array::from_fn(|i| {
             let share = if i < 2 { brakes.front_bias } else { 1.0 - brakes.front_bias };
             let brake_force = inputs.brake * brakes.max_force * share / 2.0;
-            let friction = radius * (brake_force + ROLLING_RESISTANCE * loads[i]);
-            let most = h * friction / inertia[i];
+            radius * (brake_force + ROLLING_RESISTANCE * loads[i])
+        });
+        for i in 0..4 {
+            let most = if is_solid && i >= 2 {
+                h * (friction[2] + friction[3]) / (inertia[2] + inertia[3])
+            } else {
+                h * friction[i] / inertia[i]
+            };
             speeds[i] = settle(speeds[i] - speeds[i].clamp(-most, most));
         }
         speeds
@@ -391,7 +448,7 @@ impl Car {
     /// for moving and turning together, and that must stay below 1 / h. This
     /// returns the floor divided by h.
     fn slip_floor_rate(&self) -> f64 {
-        let loads = self.wheel_loads(0.0, 0.0, 0.0);
+        let loads = self.wheel_loads(0.0, 0.0, 0.0, 0.0);
         let turning: f64 = loads
             .iter()
             .zip(&self.wheel_positions)
@@ -487,7 +544,7 @@ mod tests {
         // Tipping takes weight * half track = 1766 N m. The front axle alone
         // lifts a wheel at 795 N m, which is a moment of 993 N m at 80%.
         for roll_moment in [500.0, 990.0, 1000.0, 1400.0, 1760.0, -1400.0] {
-            let [fl, fr, rl, rr] = car.wheel_loads(0.0, 0.0, roll_moment);
+            let [fl, fr, rl, rr] = car.wheel_loads(0.0, 0.0, roll_moment, 0.0);
             let balanced = (fr - fl + rr - rl) * 1.2 / 2.0;
             assert!((balanced - roll_moment).abs() < 1e-6, "{balanced} for {roll_moment}");
             assert_eq!(fl.min(fr) == 0.0, roll_moment.abs() > 993.0, "{roll_moment}");

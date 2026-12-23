@@ -3,7 +3,8 @@
 mod common;
 
 use common::{
-    CV, EV, SKIDPAD_RADIUS, car, rolling, scripted_inputs, sideslip, speed, steady_circle,
+    CV, EV, KART_CV, KART_EV, SKIDPAD_RADIUS, car, rolling, scripted_inputs, sideslip, speed,
+    steady_circle,
 };
 use outlap_physics::{Car, CarSpec, DT, Inputs, Powertrain, State};
 
@@ -328,7 +329,13 @@ fn check_extreme_specs(cases: impl Iterator<Item = (u32, u32)>) {
         ("cg_height", |s, h| s.chassis.cg_height = if h { 1.5 } else { 0.05 }),
         ("front_weight", |s, h| s.chassis.front_weight = if h { 0.9 } else { 0.1 }),
         ("front_roll", |s, h| s.chassis.front_roll_stiffness = f64::from(u8::from(h))),
-        ("yaw_inertia", |s, h| s.chassis.yaw_inertia = Some(if h { 400.0 } else { 41.0 })),
+        ("yaw_inertia", |s, h| {
+            // The allowed range depends on the size of the car.
+            let c = &mut s.chassis;
+            c.yaw_inertia = None;
+            let usual = c.yaw_inertia_or_estimate();
+            c.yaw_inertia = Some(if h { (3.0 * usual).floor() } else { (0.3 * usual).ceil() });
+        }),
         ("radius", |s, h| s.tyres.radius = if h { 0.6 } else { 0.1 }),
         ("friction", |s, h| s.tyres.friction = if h { 3.0 } else { 0.1 }),
         ("load_sensitivity", |s, h| s.tyres.load_sensitivity = if h { 0.3 } else { 0.0 }),
@@ -362,7 +369,8 @@ fn check_extreme_specs(cases: impl Iterator<Item = (u32, u32)>) {
             }
         }),
     ];
-    let both = cases.flat_map(|(used, high)| [(EV, used, high), (CV, used, high)]);
+    let both =
+        cases.flat_map(|(used, high)| [EV, CV, KART_EV, KART_CV].map(|json| (json, used, high)));
     for (json, used, high) in both {
         let mut spec = CarSpec::from_json(json).unwrap();
         for (i, (_, change)) in changes.iter().enumerate() {
@@ -376,9 +384,10 @@ fn check_extreme_specs(cases: impl Iterator<Item = (u32, u32)>) {
             let share = pick(high >> 7 & 1 == 1, 0.31, 2.9) * 0.75;
             let yaw = share * c.mass * c.wheelbase * c.wheelbase;
             spec.chassis.yaw_inertia = Some(yaw * c.front_weight * (1.0 - c.front_weight));
-            if spec.check().is_err() {
-                spec.chassis.yaw_inertia = None;
-            }
+        }
+        if spec.check().is_err() {
+            // Another change has made its yaw inertia impossible.
+            spec.chassis.yaw_inertia = None;
         }
         let car = Car::new(spec).unwrap();
         let mut state = State::default();

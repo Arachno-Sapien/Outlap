@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "name": "Superkart",
+  "class": "kart",
+  "chassis": {
+    "mass": 218,
+    "wheelbase": 1.15,
+    "track_front": 1.12,
+    "track_rear": 1.15,
+    "cg_height": 0.26,
+    "front_weight": 0.42,
+    "yaw_inertia": 34,
+    "front_roll_stiffness": 0.5
+  },
+  "tyres": {
+    "compound": "kart",
+    "radius": 0.14,
+    "width": 0.18,
+    "friction": 1.8,
+    "load_sensitivity": 0.12
+  },
+  "aero": { "drag_area": 0.34, "downforce_area": 0.7, "front_downforce": 0.42 },
+  "brakes": { "max_force": 5200, "front_bias": 0.55 },
+  "steering": { "max_angle": 0.4 },
+  "differential": { "lock": 1 },
+  "powertrain": {
+    "type": "cv",
+    "torque_curve": [
+      [1047, 47],
+      [1100, 50],
+      [1180, 55.5],
+      [1257, 56.5],
+      [1330, 53],
+      [1414, 38]
+    ],
+    "gear_ratios": [2.25, 1.8, 1.48, 1.25, 1.09, 0.98],
+    "final_drive": 3,
+    "efficiency": 0.93
+  }
+}

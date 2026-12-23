@@ -36,7 +36,7 @@ function traceInWasm(car: string): string[] {
   return lines;
 }
 
-for (const name of ["reference-ev", "reference-cv"]) {
+for (const name of ["reference-ev", "reference-cv", "kart-ev", "kart-cv"]) {
   test(`${name}: 30 s of driving is bit for bit the same natively and in WASM`, () => {
     const file = path(`../../cars/${name}.json`);
     const native = execFileSync(
