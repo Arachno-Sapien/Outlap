@@ -37,6 +37,8 @@ export const toPoint = ([x, y]: Point2): Point => ({ x, y });
 
 /** Close enough together that a lap can't be cut short, m. */
 const GATE_GAP = 20;
+/** How far a kerb reaches past the edge, m. */
+export const KERB = 0.95;
 /** Room between a barrier and any other part of the track, m. */
 const CLEARANCE = 1.5;
 
@@ -180,12 +182,16 @@ export function trackFromCircuit(id: string, circuit: Circuit): Track {
       lap.steps(from, to, 4).map((at) => lap.beside(at, side, out)),
     ),
   ];
+  const area = ({ inner, outer }: ReturnType<typeof strip>) => [
+    ...inner,
+    ...outer.toReversed(),
+  ];
   const paved = [
     ...circuit.old.map((corners) => corners.map(toPoint)),
-    ...circuit.runoffs.map((runoff) => {
-      const { inner, outer } = strip(lap, runoff, bulge(runoff[3]));
-      return [...inner, ...outer.toReversed()];
-    }),
+    ...circuit.runoffs.map((runoff) =>
+      area(strip(lap, runoff, bulge(runoff[3]))),
+    ),
+    ...circuit.kerbs.map((kerb) => area(strip(lap, kerb, () => KERB))),
     pitLane(circuit, lap),
   ];
 

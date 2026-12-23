@@ -28,6 +28,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   bulge,
   type Circuit,
+  KERB,
   Lap,
   pitLane,
   strip,
@@ -272,7 +273,7 @@ function road(circuit: Circuit, lap: Lap): Object3D[] {
     const along = lap.steps(from, to, 1.2);
     const line = (out: number) => along.map((at) => lap.beside(at, side, out));
     const stripes = (index: number) => (index % 2 ? red : white);
-    return [ribbon(line(0.05), line(0.95), 0.03, stripes)];
+    return [ribbon(line(0.05), line(KERB), 0.03, stripes)];
   });
 
   const paint: BufferGeometry[] = [];

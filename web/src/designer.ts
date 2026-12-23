@@ -46,6 +46,8 @@ const NOT_STORED =
 export interface Designer {
   /** Opens a saved drawing, or starts a new one. */
   open(name?: string): void;
+  /** What the drawing is called now. */
+  readonly name: string;
 }
 
 export function mountDesigner(
@@ -584,10 +586,13 @@ export function mountDesigner(
   }
 
   return {
+    get name() {
+      return drawing.name;
+    },
     open(wanted) {
       const saved = tracks.saved.find((track) => track.name === wanted);
       if (saved?.kind === "drawing") drawing = saved;
-      else if (drawing.corners.length > 0) drawing = blank();
+      else drawing = blank();
       [undone, selected] = [[], undefined];
       show();
       dialog.showModal();

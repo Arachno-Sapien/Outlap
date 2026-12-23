@@ -25,8 +25,10 @@ export function mountGraphics(
     picker.value = choice;
     onChoose(choice);
   };
+  let chosen: string | null = null;
   picker.addEventListener("change", () => {
     note.textContent = "";
+    chosen = picker.value;
     use(picker.value as Graphics);
     // Or the arrow keys would change the graphics instead of steering.
     picker.blur();
@@ -36,7 +38,6 @@ export function mountGraphics(
       // The browser won't store it, so it lasts until the page closes.
     }
   });
-  let chosen: string | null = null;
   try {
     chosen = store.getItem(KEY);
   } catch {

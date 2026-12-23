@@ -107,9 +107,8 @@ try {
 
   let driven = setups.current;
   const drive = (spec: CarSpec) => {
-    // Carry on from the same place unless the car itself has changed.
-    const nameless = (car: CarSpec) => JSON.stringify({ ...car, name: "" });
-    if (nameless(spec) === nameless(driven)) return;
+    // The name counts too, because best times are kept with it.
+    if (JSON.stringify(spec) === JSON.stringify(driven)) return;
     driven = spec;
     game.setCar(spec);
     sound.setCylinders(engineIn(spec)?.cylinders ?? 4);

@@ -5,7 +5,13 @@ import type { CarState } from "../src/car-state.ts";
 import { type Circuit, Lap } from "../src/circuit.ts";
 import { STEPS_PER_SECOND } from "../src/fixed-steps.ts";
 import { crossing, Run } from "../src/run.ts";
-import { distanceTo, fenced, type Point, type Track } from "../src/track.ts";
+import {
+  distanceTo,
+  fenced,
+  isInside,
+  type Point,
+  type Track,
+} from "../src/track.ts";
 import { KARI, TRACKS } from "../src/tracks.ts";
 import { box, driveAlong } from "./drive.ts";
 
@@ -180,6 +186,27 @@ test("grass is only where there is no road, runoff or pit lane", () => {
   assert.equal(on(1000, "left", 5), 4, "beside it");
   assert.equal(on(100, "left", 6), 0, "in the pit lane");
   assert.equal(on(1555, "left", 5), 0, "on the runoff at the far end");
+});
+
+test("kerbs grip like the road, not like the grass behind them", () => {
+  const lap = new Lap(circuit);
+  const origin = KARI.origin as Point & { heading: number };
+  const [cos, sin] = [Math.cos(origin.heading), Math.sin(origin.heading)];
+  const isPaved = ({ x, y }: Point) => {
+    // The track is stored as seen from the start.
+    const [dx, dy] = [x - origin.x, y - origin.y];
+    const place = { x: dx * cos + dy * sin, y: dy * cos - dx * sin };
+    return KARI.paved?.some((area) => isInside(area, place)) ?? false;
+  };
+  for (const [from, to, side] of circuit.kerbs) {
+    for (const at of lap.steps(from + 1, to - 1, 5)) {
+      const place = lap.beside(at, side, 0.5);
+      assert.ok(
+        isPaved(place),
+        `the kerb at ${at.toFixed(0)} m on the ${side}`,
+      );
+    }
+  }
 });
 
 test("Kari can be driven for a whole lap without leaving the road", () => {

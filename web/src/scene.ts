@@ -263,8 +263,7 @@ export class TrackScene {
     wheels.forEach(({ steer }, index) => {
       steer.rotation.z = index < 2 ? 0.25 : 0;
     });
-    this.#sun.target.position.set(0, 0, 0);
-    this.#sun.position.copy(SUN).multiplyScalar(90);
+    this.#surround(0, 0);
     this.#resize();
     const { clientWidth, clientHeight } = this.#renderer.domElement;
     // Further back when the picture is narrow, or the car wouldn't fit.
@@ -306,16 +305,7 @@ export class TrackScene {
     });
 
     this.#sky.move(seconds);
-    for (const far of [this.#sky.dome, this.#hills]) {
-      far.position.set(pose.x, pose.y, 0);
-    }
-    this.#sun.target.position.set(pose.x, pose.y, 0);
-    this.#sun.position.copy(this.#sun.target.position).addScaledVector(SUN, 90);
-
-    // The ground follows the car a whole tile at a time, so it never runs out
-    // and never seems to move.
-    this.#ground.position.x = Math.round(pose.x / TILE) * TILE;
-    this.#ground.position.y = Math.round(pose.y / TILE) * TILE;
+    this.#surround(pose.x, pose.y);
 
     // Catches up by the same share per second at any frame rate.
     const turn = pose.heading - this.#view;
@@ -326,6 +316,17 @@ export class TrackScene {
 
     this.#resize();
     this.#renderer.render(this.#scene, this.#camera);
+  }
+
+  /** Keeps the sky, the hills, the sun and the ground round the car. */
+  #surround(x: number, y: number) {
+    for (const far of [this.#sky.dome, this.#hills]) far.position.set(x, y, 0);
+    this.#sun.target.position.set(x, y, 0);
+    this.#sun.position.copy(this.#sun.target.position).addScaledVector(SUN, 90);
+    // The ground follows a whole tile at a time, so it never runs out and never
+    // seems to move.
+    this.#ground.position.x = Math.round(x / TILE) * TILE;
+    this.#ground.position.y = Math.round(y / TILE) * TILE;
   }
 
   /** Matches the drawing to the size of the canvas on the page. */

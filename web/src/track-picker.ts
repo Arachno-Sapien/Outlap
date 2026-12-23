@@ -44,6 +44,8 @@ export function mountTracks(
   let driven = first.id;
   /** Set while the track being driven is one of the player's own. */
   let drivenName: string | undefined;
+  /** Whether that is the one open in the designer. */
+  let isEditingDriven = false;
 
   const button = (textContent: string, onClick: () => void) => {
     const element = make("button", { type: "button", textContent });
@@ -110,9 +112,12 @@ export function mountTracks(
     onRace();
   });
   dialog.addEventListener("close", () => {
+    // It can have been given another name.
+    if (isEditingDriven) drivenName = designer.name;
     // Changes to the track being driven take effect, if it still works.
     const own = tracks.saved.find(({ name }) => name === drivenName);
     if (own && idOf(own) !== driven && toTrack(own)) driveOwn(own.name);
+    else if (drivenName !== undefined && !own) pick(first);
     else show();
   });
 
@@ -144,6 +149,7 @@ export function mountTracks(
   function design(name?: string) {
     onLeave();
     say("");
+    isEditingDriven = name !== undefined && name === drivenName;
     designer.open(name);
   }
 
@@ -172,7 +178,8 @@ export function mountTracks(
 
   function remove(track: ConeTrack) {
     tracks.remove(track.name);
-    show();
+    if (track.name === drivenName) pick(first);
+    else show();
     say(`Deleted ${track.name}.`, () => {
       tracks.save(track);
       show();
