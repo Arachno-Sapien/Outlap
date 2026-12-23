@@ -27,6 +27,8 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Players bring their own tracks, drawn in the game or from a cone file | Drawing needs no other software. Driverless teams already have cone files. |
 | A drawn track is stored as its corners | They are rounded into straights and bends, so it is laid out, timed and checked like the built-in tracks. The list is short enough to fit in a share link later, with no server. |
 | Cone files are the CSV that FSDS and EUFS share | It is the closest thing to a standard. The file has no route in it, so the game follows the gaps between blue cones on the left and yellow on the right. |
+| The game's own car is an original design, built by a script | There was no CAD file to use, and a real team's car would bring its sponsors' logos with it. A script can be read and changed like the rest of the code. It writes a GLB, so the game loads it the way it will load a player's. |
+| A model is stretched to fit the spec | The physics decides where the wheels are, so they go there and the body is fitted in between. A box car takes over if a model can't be loaded. |
 | No reverse gear, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. |
 
 ## The contract
@@ -100,7 +102,7 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 
 ### Phase 2: a real car (current)
 
-- [ ] Load a real Formula Student car GLB in place of the box, with wheels that spin and steer
+- [x] Load a Formula Student car GLB in place of the box, with wheels that spin and steer. It is our own design for now, not a real car's CAD
 - [x] Lap timer, cone hits and penalties, with the best run at each event kept in the browser
 - [x] Acceleration and autocross tracks. The autocross is our own 456 m layout
 - [x] Own tracks: draw one from corner to corner, or load a cone file. Kept in the browser. Tried on 24 real simulator maps: 21 can be driven, and the others are refused with a reason (a skidpad, a 20 m circle and one with 0.8 m lanes)

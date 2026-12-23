@@ -21,13 +21,15 @@ import {
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
+  PMREMGenerator,
   RepeatWrapping,
   Scene,
   SRGBColorSpace,
   WebGLRenderer,
 } from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { boxCar, type CarParts, fitModel } from "./car.ts";
 import type { CarState } from "./car-state.ts";
-import { NOSE } from "./run.ts";
 import type { CarSpec } from "./spec.ts";
 import type { Cone, Track } from "./track.ts";
 
@@ -75,9 +77,8 @@ export class TrackScene {
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(55, 1, 0.1, 400);
   readonly #ground: Mesh;
-  #car = new Object3D();
-  #body = new Object3D();
-  #wheels: { steer: Object3D; spin: Object3D }[] = [];
+  readonly #model: Object3D | undefined;
+  #parts: CarParts = { car: new Group(), body: new Group(), wheels: [] };
   #track: Track | undefined;
   #markings = new Object3D();
   #cones: InstancedMesh[] = [];
@@ -86,8 +87,10 @@ export class TrackScene {
   /** Direction the camera looks. It trails the car, which shows up slides. */
   #view = 0;
 
-  /** Throws if the browser can't do WebGL. */
-  constructor(canvas: HTMLCanvasElement) {
+  /**
+   * Without a model it draws a box car. Throws if the browser can't do WebGL.
+   */
+  constructor(canvas: HTMLCanvasElement, model?: Object3D) {
     this.#renderer = new WebGLRenderer({ canvas, antialias: true });
     this.#camera.up.set(0, 0, 1);
     this.#scene.background = new Color(SKY);
@@ -100,6 +103,21 @@ export class TrackScene {
 
     this.#ground = makeGround();
     this.#scene.add(this.#ground);
+    this.#model = model;
+    if (model) this.#polish(model);
+  }
+
+  /** Gives shiny paint and metal something to reflect. */
+  #polish(model: Object3D) {
+    const reflections = new PMREMGenerator(this.#renderer);
+    const { texture } = reflections.fromScene(new RoomEnvironment(), 0.04);
+    reflections.dispose();
+    model.traverse((part) => {
+      // Not for the whole scene, or the ground would pay for it on every pixel.
+      if (!(part instanceof Mesh)) return;
+      part.material.envMap = texture;
+      part.material.envMapIntensity = 0.5;
+    });
   }
 
   /** Puts out the cones and paints the lines. */
@@ -170,16 +188,14 @@ export class TrackScene {
     }
   }
 
-  /** Builds the box car to the measurements in the spec. */
+  /** Builds the car to the measurements in the spec. */
   setCar(spec: CarSpec) {
-    this.#scene.remove(this.#car);
-    dispose(this.#car);
-    ({
-      car: this.#car,
-      body: this.#body,
-      wheels: this.#wheels,
-    } = makeCar(spec));
-    this.#scene.add(this.#car);
+    this.#scene.remove(this.#parts.car);
+    // The model's own shapes are used again, and load themselves back in.
+    dispose(this.#parts.car);
+    this.#parts = this.#model ? fitModel(this.#model, spec) : boxCar(spec);
+    this.#parts.car.add(makeShadow(spec));
+    this.#scene.add(this.#parts.car);
   }
 
   /** Points the camera straight behind the car at once, after a reset. */
@@ -189,10 +205,13 @@ export class TrackScene {
 
   draw(pose: Pose, seconds: number) {
     this.#moveCones(Math.min(seconds, 0.1));
-    this.#car.position.set(pose.x, pose.y, 0);
-    this.#car.rotation.z = pose.heading;
-    this.#body.rotation.set(pose.roll, -pose.pitch, 0);
-    this.#wheels.forEach(({ steer, spin }, index) => {
+    const { car, body, wheels, steeringWheel } = this.#parts;
+    car.position.set(pose.x, pose.y, 0);
+    car.rotation.z = pose.heading;
+    body.rotation.set(pose.roll, -pose.pitch, 0);
+    // A driver's hands move about four times as far as the wheels do.
+    if (steeringWheel) steeringWheel.rotation.z = 4 * pose.steer;
+    wheels.forEach(({ steer, spin }, index) => {
       steer.rotation.z = index < 2 ? pose.steer : 0;
       spin.rotation.y = pose.spin[index] ?? 0;
     });
@@ -352,44 +371,9 @@ function dispose(root: Object3D) {
   });
 }
 
-function makeCar(spec: CarSpec) {
-  const { wheelbase, track_front, track_rear, front_weight } = spec.chassis;
-  const { radius, width } = spec.tyres;
-  const front = wheelbase * (1 - front_weight);
-  const rear = front - wheelbase;
-  // Settings allow tyres wider than the car, which would turn the body inside out.
-  const inside = Math.max(Math.min(track_front, track_rear) - width, 0.3);
-
-  const paint = new MeshLambertMaterial({ color: CHALK });
-  const accent = new MeshLambertMaterial({ color: MARKING });
-  const dark = new MeshLambertMaterial({ color: RUBBER });
-  const box = (
-    material: MeshLambertMaterial,
-    size: [number, number, number],
-    at: [number, number, number],
-  ) => {
-    const mesh = new Mesh(new BoxGeometry(...size), material);
-    mesh.position.set(...at);
-    return mesh;
-  };
-
-  const body = new Group();
-  const tub = inside * 0.62;
-  body.add(
-    // Main box, from just behind the front wheels to the rear axle.
-    box(paint, [wheelbase, tub, 0.36], [(front + rear) / 2 - 0.1, 0, 0.32]),
-    // A narrower nose, so it is clear which way the car points.
-    box(paint, [0.95, tub * 0.55, 0.24], [front + NOSE - 0.475, 0, 0.26]),
-    box(accent, [0.96, tub * 0.16, 0.245], [front + NOSE - 0.475, 0, 0.262]),
-    // Cockpit and headrest.
-    box(dark, [0.6, tub * 0.6, 0.02], [0.05, 0, 0.505]),
-    box(accent, [0.16, tub * 0.45, 0.28], [-0.33, 0, 0.62]),
-  );
-
-  const car = new Group();
-  car.add(body);
-
-  // A soft patch instead of real shadows, which cost a weak laptop too much.
+/** A soft patch instead of real shadows, which cost a weak laptop too much. */
+function makeShadow(spec: CarSpec): Mesh {
+  const { wheelbase, track_rear, front_weight } = spec.chassis;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 64;
   const context = canvas.getContext("2d");
@@ -403,34 +387,6 @@ function makeCar(spec: CarSpec) {
       depthWrite: false,
     }),
   );
-  shadow.position.set((front + rear) / 2 + 0.1, 0, 0.015);
-  car.add(shadow);
-
-  const tyreShape = new CylinderGeometry(radius, radius, width, 24);
-  const rimShape = new CylinderGeometry(
-    radius * 0.6,
-    radius * 0.6,
-    width * 1.02,
-    16,
-  );
-  const wheels = [
-    [front, track_front / 2],
-    [front, -track_front / 2],
-    [rear, track_rear / 2],
-    [rear, -track_rear / 2],
-  ].map(([x = 0, y = 0]) => {
-    const steer = new Group();
-    steer.position.set(x, y, radius);
-    const spin = new Group();
-    // The bar across the rim is there so you can see the wheel turning.
-    spin.add(
-      new Mesh(tyreShape, dark),
-      new Mesh(rimShape, paint),
-      box(dark, [radius * 1.1, width * 1.04, radius * 0.16], [0, 0, 0]),
-    );
-    steer.add(spin);
-    car.add(steer);
-    return { steer, spin };
-  });
-  return { car, body, wheels };
+  shadow.position.set(wheelbase * (0.5 - front_weight) + 0.1, 0, 0.015);
+  return shadow;
 }

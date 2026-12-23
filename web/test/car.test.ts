@@ -1,0 +1,166 @@
+// Tests for the car model and for fitting it to a spec.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { BoxGeometry, Group, Mesh, Object3D, Vector3 } from "three";
+import cv from "../../cars/reference-cv.json" with { type: "json" };
+import ev from "../../cars/reference-ev.json" with { type: "json" };
+import { fitModel } from "../src/car.ts";
+import { boxOf } from "../src/run.ts";
+import type { CarSpec } from "../src/spec.ts";
+
+const spec = ev as CarSpec;
+const near = (actual: number, wanted: number, within = 1e-6) =>
+  assert.ok(Math.abs(actual - wanted) <= within, `${actual}, not ${wanted}`);
+
+const file = readFileSync(
+  new URL("../../assets/cars/outlap-one.glb", import.meta.url),
+);
+/** The description at the start of a GLB file. The shapes come after it. */
+const model: {
+  nodes: { name: string; mesh?: number; translation?: number[] }[];
+  meshes: {
+    primitives: { indices: number; attributes: { POSITION: number } }[];
+  }[];
+  accessors: { count: number; min?: number[]; max?: number[] }[];
+} = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
+
+test("the model's wheels are where the default cars have theirs", () => {
+  const { wheelbase, track_front, track_rear } = spec.chassis;
+  const at = (name: string) => {
+    const node = model.nodes.find((node) => node.name === name);
+    assert.ok(node?.translation, name);
+    return node.translation;
+  };
+  // glTF has x to the left, y up and z forward.
+  const [fl, fr, rl, rr] = ["FL", "FR", "RL", "RR"].map((corner) =>
+    at(`Wheel_${corner}`),
+  ) as [number[], number[], number[], number[]];
+  near((fl[0] ?? 0) - (fr[0] ?? 0), track_front);
+  near((rl[0] ?? 0) - (rr[0] ?? 0), track_rear);
+  near((fl[2] ?? 0) - (rl[2] ?? 0), wheelbase);
+  for (const wheel of [fl, fr, rl, rr]) near(wheel[1] ?? 0, spec.tyres.radius);
+  // Both default cars share the model, so they have to share its size.
+  for (const key of ["wheelbase", "track_front", "track_rear"] as const) {
+    assert.equal(cv.chassis[key], ev.chassis[key]);
+  }
+});
+
+test("the model stays inside the box that hits cones", () => {
+  const box = boxOf(spec);
+  const middle = spec.chassis.wheelbase * (0.5 - spec.chassis.front_weight);
+  const bodies = model.nodes.filter(({ name }) => name.startsWith("Body_"));
+  assert.ok(bodies.length > 3);
+  for (const { mesh } of bodies) {
+    for (const { attributes } of model.meshes[mesh ?? -1]?.primitives ?? []) {
+      const { min = [], max = [] } = model.accessors[attributes.POSITION] ?? {};
+      assert.ok((max[0] ?? 9) <= box.side && (min[0] ?? -9) >= -box.side);
+      assert.ok((max[2] ?? 9) + middle <= box.front + 0.01, `${max[2]}`);
+      // The rear wing hangs over the back, higher up than a cone.
+      assert.ok((min[2] ?? -9) + middle >= -box.back - 0.3, `${min[2]}`);
+      assert.ok((min[1] ?? -9) > 0.02, "clear of the ground");
+    }
+  }
+});
+
+test("the model is light enough for a weak laptop", () => {
+  const primitives = model.meshes.flatMap(({ primitives }) => primitives);
+  const triangles = primitives.reduce(
+    (sum, { indices }) => sum + (model.accessors[indices]?.count ?? 0) / 3,
+    0,
+  );
+  assert.ok(triangles > 10_000 && triangles < 60_000, `${triangles}`);
+  assert.ok(primitives.length <= 40, `${primitives.length} draw calls`);
+  assert.ok(file.length < 1.5e6, `${file.length} bytes`);
+});
+
+/** A model in glTF's axes that isn't the size of any real car. */
+function toyModel() {
+  const car = new Group();
+  const wheel = (name: string, x: number, z: number) => {
+    const mesh = new Mesh(new BoxGeometry(0.1, 0.4, 0.4));
+    mesh.name = name;
+    mesh.position.set(x, 0.2, z);
+    car.add(mesh);
+  };
+  wheel("Wheel_FL", 0.5, 3);
+  wheel("Wheel_FR", -0.5, 3);
+  wheel("Wheel_RL", 0.5, 1);
+  wheel("Wheel_RR", -0.5, 1);
+  const nose = new Object3D();
+  nose.name = "Nose";
+  nose.position.set(0.25, 0.3, 3);
+  car.add(nose);
+  return car;
+}
+
+const placeOf = (part: Object3D, x = 0, y = 0, z = 0) =>
+  part.localToWorld(new Vector3(x, y, z));
+
+test("a model is fitted to whatever the spec says", () => {
+  const long = structuredClone(spec);
+  Object.assign(long.chassis, {
+    wheelbase: 2.4,
+    track_front: 1.5,
+    track_rear: 1.1,
+    front_weight: 0.4,
+  });
+  Object.assign(long.tyres, { radius: 0.3, width: 0.25 });
+  const { car, body, wheels } = fitModel(toyModel(), long);
+  car.updateMatrixWorld(true);
+
+  const front = 2.4 * 0.6;
+  for (const [index, [x, y]] of [
+    [front, 0.75],
+    [front, -0.75],
+    [front - 2.4, 0.55],
+    [front - 2.4, -0.55],
+  ].entries()) {
+    const at = placeOf(wheels[index]?.spin as Object3D);
+    near(at.x, x as number);
+    near(at.y, y as number);
+    near(at.z, 0.3);
+  }
+  // Level with the front axle and halfway to the left wheel, as in the model.
+  const nose = body.getObjectByName("Nose") as Object3D;
+  near(placeOf(nose).x, front);
+  near(placeOf(nose).y, 0.25 * 1.3);
+  // Every wheel has left the body, so that they don't lean with it.
+  assert.equal(body.getObjectByName("Wheel_FL"), undefined);
+});
+
+test("wheels roll forwards and steer to the left", () => {
+  const { car, wheels } = fitModel(toyModel(), spec);
+  const [wheel] = wheels;
+  assert.ok(wheel);
+  const mesh = car.getObjectByName("Wheel_FL") as Mesh;
+  // The top of the tyre, and its front. In the model those are y and z.
+  wheel.spin.rotation.y = 0.2;
+  car.updateMatrixWorld(true);
+  const middle = placeOf(mesh);
+  assert.ok(
+    placeOf(mesh, 0, 0.2, 0).x > middle.x + 0.02,
+    "the top goes forward",
+  );
+  wheel.spin.rotation.y = 0;
+  wheel.steer.rotation.z = 0.2;
+  car.updateMatrixWorld(true);
+  assert.ok(
+    placeOf(mesh, 0, 0, 0.2).y > middle.y + 0.02,
+    "the front goes left",
+  );
+});
+
+test("a model without all its wheels is turned down", () => {
+  const model = toyModel();
+  model.remove(model.getObjectByName("Wheel_RR") as Object3D);
+  assert.throws(() => fitModel(model, spec), /no Wheel_RR/);
+});
+
+test("fitting a model leaves the original as it was", () => {
+  const model = toyModel();
+  fitModel(model, spec);
+  const again = fitModel(model, spec);
+  assert.equal(again.wheels.length, 4);
+  assert.ok(model.getObjectByName("Wheel_FL"));
+});

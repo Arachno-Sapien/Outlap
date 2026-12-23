@@ -1,6 +1,7 @@
 import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
 import { BestTimes } from "./best-times.ts";
+import { loadModel } from "./car.ts";
 import { Game } from "./game.ts";
 import { Panel } from "./panel.ts";
 import { RunPanel } from "./run-panel.ts";
@@ -24,8 +25,15 @@ function find<T extends HTMLElement>(id: string): T {
 const loading = find("loading");
 
 try {
-  const scene = new TrackScene(find<HTMLCanvasElement>("view"));
-  await init();
+  const [model] = await Promise.all([
+    // A box car drives just as well, so a missing model is no reason to stop.
+    loadModel("/cars/outlap-one.glb").catch((error: unknown) => {
+      console.warn("Driving a box car, because the model didn't load.", error);
+      return undefined;
+    }),
+    init(),
+  ]);
+  const scene = new TrackScene(find<HTMLCanvasElement>("view"), model);
 
   const defaults = { ev: ev as CarSpec, cv: cv as CarSpec };
   const check = (spec: unknown): SpecError | undefined => {

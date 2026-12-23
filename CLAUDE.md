@@ -49,3 +49,4 @@ From `web/`:
 - Production build: `npm run build`. This also rebuilds the WASM.
 - Lint: `npm run lint`. `npm run format` fixes what it can.
 - Test: `npm test`. Build first, because the tests load the built WASM.
+- Rebuild the car model: `npm run car`, after changing `tools/make-car.ts`.
