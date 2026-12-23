@@ -16,6 +16,9 @@ initSync({
 /** The same drive as crates/physics/examples/trace.rs. Change both together. */
 function traceInWasm(car: string): string[] {
   const sim = new Sim(car);
+  const yard = [-20, -20, 40, -20, 40, 20, -20, 20, -20, -20];
+  const walls = [0, 2, 4, 6].flatMap((i) => yard.slice(i, i + 4));
+  sim.setWalls(1.5, 1, 0.75, new Float64Array(walls));
   const lines: string[] = [];
   for (let step = 0; step < 7200; step++) {
     const wave = (period: number) => (step % period) / period;

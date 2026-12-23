@@ -7,8 +7,9 @@ import { STEPS_PER_SECOND } from "./fixed-steps.ts";
 import type { CarSpec } from "./spec.ts";
 import {
   type Cone,
+  distanceTo,
   type Gate,
-  isOnTrack,
+  isInside,
   type Point,
   type Track,
 } from "./track.ts";
@@ -88,7 +89,12 @@ export class Run {
   #next = 0;
   /** When each gate was crossed, s. */
   readonly #crossed: number[] = [];
+  /** When a circuit's start line was crossed without having done the lap, s. */
+  #startedAgain: number | undefined;
   #isOut = false;
+  #onGrass = 0;
+  /** The lane a wheel was last found on. The next one is close to it. */
+  #lane = 0;
   readonly #missedSlaloms = new Set<number>();
   /** Side the last slalom cone was passed on. */
   #weave: { gate: number; wasLeft: boolean } | undefined;
@@ -104,6 +110,22 @@ export class Run {
 
   get hasFinished(): boolean {
     return this.#next === this.track.gates.length;
+  }
+
+  /** True when a circuit's next lap has begun. */
+  get isLapOver(): boolean {
+    if (!this.track.circuit) return false;
+    return this.hasFinished || this.#startedAgain !== undefined;
+  }
+
+  /** The lap that began when this one ended. */
+  nextLap(): Run {
+    const next = new Run(this.track, this.#box);
+    const began = this.#startedAgain ?? this.#crossed.at(-1) ?? 0;
+    next.#crossed[0] = began - this.#steps / STEPS_PER_SECOND;
+    next.#next = 1;
+    next.#lane = this.#lane;
+    return next;
   }
 
   /** False once the car has left a track where that ends the run. */
@@ -158,8 +180,13 @@ export class Run {
     const nose = { x: this.#box.front, y: 0 };
     this.#passGates(onTrackAt(before, nose), onTrackAt(now, nose));
     this.#steps += 1;
-    if (this.hasStarted && !this.hasFinished) this.#checkEdges(now);
+    this.#checkEdges(now);
     return this.#hitCones(now);
+  }
+
+  /** How many wheels are on grass. Only circuits have any. */
+  get wheelsOnGrass(): number {
+    return this.#onGrass;
   }
 
   #passGates(from: Point, to: Point) {
@@ -172,6 +199,9 @@ export class Run {
       if (!crossed) continue;
       if (index > furthest) {
         this.isLost = this.hasStarted;
+        if (this.isLost && index === gates.length - 1) {
+          this.#startedAgain = (this.#steps + crossed.when) / STEPS_PER_SECOND;
+        }
         return;
       }
       for (const { slalom } of gates.slice(this.#next, index)) {
@@ -205,11 +235,38 @@ export class Run {
   }
 
   #checkEdges(car: CarState) {
-    const isOut = !this.#box.wheels.some((wheel) =>
-      isOnTrack(this.track, onTrackAt(car, wheel)),
-    );
+    const places = this.#box.wheels.map((wheel) => onTrackAt(car, wheel));
+    const off = places.filter((place) => !this.#isOnLane(place));
+    const isRunning = this.hasStarted && !this.hasFinished;
+    const isOut = isRunning && off.length === places.length;
     if (isOut && !this.#isOut) this.offCourse += 1;
     this.#isOut = isOut;
+    const { paved } = this.track;
+    this.#onGrass = paved
+      ? off.filter((place) => !paved.some((area) => isInside(area, place)))
+          .length
+      : 0;
+  }
+
+  #isOnLane(point: Point): boolean {
+    const { lanes } = this.track;
+    const isOn = (index: number) => {
+      const lane = lanes[(index + lanes.length) % lanes.length];
+      return (
+        lane !== undefined && distanceTo(lane.line, point) <= lane.halfWidth
+      );
+    };
+    // A car moves less than 20 cm in a step, so look close by first.
+    for (let i = 0; i <= 12; i++) {
+      for (const index of [this.#lane + i, this.#lane - i]) {
+        if (!isOn(index)) continue;
+        this.#lane = (index + lanes.length) % lanes.length;
+        return true;
+      }
+    }
+    const found = lanes.findIndex((_, index) => isOn(index));
+    if (found >= 0) this.#lane = found;
+    return found >= 0;
   }
 
   /**

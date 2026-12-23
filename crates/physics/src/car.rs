@@ -164,6 +164,10 @@ impl Car {
         Self::new(CarSpec::from_json(json)?)
     }
 
+    pub fn spec(&self) -> &CarSpec {
+        &self.spec
+    }
+
     pub fn yaw_inertia(&self) -> f64 {
         self.yaw_inertia
     }

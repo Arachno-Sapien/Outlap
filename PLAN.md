@@ -8,7 +8,7 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 
 | Decision | Reason |
 |---|---|
-| Browser game, not Godot or Bevy | No install, a shared car is just a URL, and CAD files can be processed on the page. The tracks are flat tarmac plus cones, so a scene editor adds little. |
+| Browser game, not Godot or Bevy | No install, a shared car is just a URL, and CAD files can be processed on the page. The tracks are flat, so a scene editor adds little. |
 | Physics in Rust, compiled to WASM | Fast and deterministic. The same code can re-run a lap on a server to check leaderboard times. |
 | Custom vehicle model, no physics engine | Tyres, weight transfer and drivetrain are the whole game. A general rigid-body engine doesn't help with them. |
 | The uploaded model is visual only | Physics can't be read from a mesh. The player marks the wheel centres and enters mass and centre of gravity. Collisions use a simple box. |
@@ -22,6 +22,8 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | `gear` is the gear wanted, not "up" or "down" | Input is read less often than the physics steps, so a repeated "up" could shift twice. |
 | Steering keys and sticks ask for a slip angle, not a wheel angle | Full lock on a key press just ploughs on. A held key or a full stick turns the front wheels to where they grip best, and at rest they follow the way the car is moving, which catches slides. Keys also ease off the pedals when a tyre slides, but gamepad triggers don't. All of this happens before `step()`, so a replay only needs the controls. |
 | A steering wheel gets no steering help | The driver's hands do that job. Every wheel numbers its controls differently, so the player moves each one once. There is no force feedback because browsers have no standard way to drive the motor. |
+| Real circuits are measured, not drawn by eye | `tracks/kari.json` follows both painted edges of Kari Motor Speedway on satellite imagery, every 2 m. It comes to 2220 m against the FIA's 2.2 km. OpenStreetMap still has the layout from before the 2020 rebuild. |
+| Barriers and grass sit beside `step()`, not inside it | The contract stays as agreed. `step()` moves the car as if it were alone, then `Car::collide` takes it back out of a wall. Grass is the same car with less grip, by how many wheels are on it, so it doesn't pull to one side. |
 | Cones and timing stay outside the physics | A cone is too light to slow the car. Runs are worked out from the car's path, so a server that re-runs the physics can re-time the lap too. |
 | Runs are timed by the nose, to a fraction of a step | That is what a light gate sees. Rounding to whole steps could be 4 ms out, and times are shown to 1 ms. |
 | Players bring their own tracks, drawn in the game or from a cone file | Drawing needs no other software. Driverless teams already have cone files. |
@@ -105,6 +107,9 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [x] Load a Formula Student car GLB in place of the box, with wheels that spin and steer. It is our own design for now, not a real car's CAD
 - [x] Lap timer, cone hits and penalties, with the best run at each event kept in the browser
 - [x] Acceleration and autocross tracks. The autocross is our own 456 m layout
+- [x] Kari Motor Speedway, Coimbatore, as it has been since 2020: road, kerbs, runoffs, pit lane, grid, barriers and buildings. Flat, because there is no height survey good enough. Laps follow on from each other
+- [x] Barriers round every track that the car can hit, and grass with less grip
+- [x] Sky, drifting clouds, sun, shadows and reflections, with a lighter setting for weak laptops
 - [x] Own tracks: draw one from corner to corner, or load a cone file. Kept in the browser. Tried on 24 real simulator maps: 21 can be driven, and the others are refused with a reason (a skidpad, a 20 m circle and one with 0.8 m lanes)
 - [x] Steering wheel and pedals: a setup screen learns each control, and the wheel sets the front wheels' angle directly. No force feedback. Only tried with a simulated wheel so far
 - [ ] Put it online

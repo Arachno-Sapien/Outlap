@@ -1,0 +1,225 @@
+// Turns a measured circuit, such as tracks/kari.json, into a track.
+import { type Gate, gateAt, moveTo, type Point, type Track } from "./track.ts";
+
+type Side = "left" | "right";
+
+/** A circuit as it is stored: metres, x east and y north of its origin. */
+export interface Circuit {
+  name: string;
+  /** Points along the middle, with the distance to each edge. */
+  line: [x: number, y: number, left: number, right: number][];
+  /** Metres from one point to the next. */
+  spacing: number;
+  /** Metres from the start line back to pole, and between slots on one side. */
+  grid: { first: number; gap: number; slots: number };
+  kerbs: [from: number, to: number, side: Side][];
+  /** Paving beside the track, with its width where it is widest. */
+  runoffs: [from: number, to: number, side: Side, width: number][];
+  /** How far past the edge the barriers stand, at places round the lap. */
+  barriers: Record<Side, [at: number, out: number][]>;
+  /** Walls that stand between the track and the barriers. */
+  walls: [from: number, to: number, side: Side, out: number][];
+  buildings: {
+    at: Point2;
+    size: [length: number, width: number, height: number];
+    angle: number;
+    roof: string;
+    wall: string;
+  }[];
+  bridge: { from: Point2; to: Point2; width: number; clearance: number };
+  roads: { width: number; line: Point2[] }[];
+  old: Point2[][];
+  fields: [grows: string, corners: Point2[]][];
+}
+type Point2 = [x: number, y: number];
+
+export const toPoint = ([x, y]: Point2): Point => ({ x, y });
+
+/** Close enough together that a lap can't be cut short, m. */
+const GATE_GAP = 20;
+/** Room between a barrier and any other part of the track, m. */
+const CLEARANCE = 1.5;
+
+/** Places round the lap, by distance from the start line. */
+export class Lap {
+  readonly length: number;
+  readonly #circuit: Circuit;
+
+  constructor(circuit: Circuit) {
+    this.#circuit = circuit;
+    this.length = circuit.line.length * circuit.spacing;
+  }
+
+  /** The middle of the track, which way it goes, and how far the edges are. */
+  at(distance: number) {
+    const { line, spacing } = this.#circuit;
+    const place =
+      (((distance / spacing) % line.length) + line.length) % line.length;
+    const index = Math.floor(place);
+    const share = place - index;
+    const point = (offset: number) =>
+      line[
+        (index + offset + line.length) % line.length
+      ] as Circuit["line"][number];
+    const [a, b, before, after] = [point(0), point(1), point(-1), point(2)];
+    const mix = (k: 0 | 1 | 2 | 3) => a[k] + (b[k] - a[k]) * share;
+    // Smoothly from the direction at one point to the direction at the next.
+    const [ax, ay] = [b[0] - before[0], b[1] - before[1]];
+    const [bx, by] = [after[0] - a[0], after[1] - a[1]];
+    const heading = Math.atan2(ay + (by - ay) * share, ax + (bx - ax) * share);
+    return { x: mix(0), y: mix(1), left: mix(2), right: mix(3), heading };
+  }
+
+  /** A place beside the track, `out` metres past one edge. */
+  beside(distance: number, side: Side, out: number): Point {
+    const { x, y, left, right, heading } = this.at(distance);
+    const across = side === "left" ? left + out : -(right + out);
+    return {
+      x: x - Math.sin(heading) * across,
+      y: y + Math.cos(heading) * across,
+    };
+  }
+
+  /** Distances from one place to another, `gap` metres apart at most. */
+  steps(from: number, to: number, gap: number): number[] {
+    const count = Math.max(1, Math.ceil((to - from) / gap));
+    return Array.from(
+      { length: count + 1 },
+      (_, i) => from + ((to - from) * i) / count,
+    );
+  }
+}
+
+/** Reads a value off a list of places, in a straight line between them. */
+function between(places: [at: number, value: number][], at: number): number {
+  const next = places.findIndex(([place]) => place >= at);
+  const [a, b] = [places[Math.max(next - 1, 0)], places[next]];
+  if (!a || !b) return places.at(-1)?.[1] ?? 0;
+  return b[0] === a[0]
+    ? b[1]
+    : a[1] + ((b[1] - a[1]) * (at - a[0])) / (b[0] - a[0]);
+}
+
+/** One long barrier on each side, all the way round. */
+function barrier(circuit: Circuit, lap: Lap, side: Side): Point[] {
+  const places = lap.steps(0, lap.length, 4).slice(0, -1);
+  const middle = lap
+    .steps(0, lap.length, 4)
+    .map((at) => ({ at, ...lap.at(at) }));
+  const line: Point[] = [];
+  for (const at of places) {
+    const edge = lap.beside(at, side, 0);
+    let out = between(circuit.barriers[side], at);
+    for (const other of middle) {
+      const along = Math.abs(other.at - at);
+      if (Math.min(along, lap.length - along) < 40) continue;
+      // Halfway to another part of the track is the furthest it can stand.
+      const gap = Math.hypot(other.x - edge.x, other.y - edge.y) - other.left;
+      out = Math.min(out, gap / 2);
+    }
+    const place = lap.beside(at, side, out);
+    // On the inside of a tight bend the line would cross over itself.
+    const isClear = middle.every(
+      ({ x, y, left }) =>
+        Math.hypot(x - place.x, y - place.y) > left + Math.min(out, CLEARANCE),
+    );
+    const last = line.at(-1);
+    const { heading } = lap.at(at);
+    const isForward =
+      !last ||
+      (place.x - last.x) * Math.cos(heading) +
+        (place.y - last.y) * Math.sin(heading) >
+        0.5;
+    if (isClear && isForward) line.push(place);
+  }
+  return [...line, line[0] as Point];
+}
+
+/** The area between the edge and a line `out` metres past it. */
+export function strip(
+  lap: Lap,
+  [from, to, side]: [number, number, Side, ...unknown[]],
+  out: (share: number) => number,
+): { inner: Point[]; outer: Point[] } {
+  const places = lap.steps(from, to, 3);
+  const share = (at: number) => (at - from) / (to - from);
+  return {
+    inner: places.map((at) => lap.beside(at, side, 0)),
+    outer: places.map((at) => lap.beside(at, side, out(share(at)))),
+  };
+}
+
+/** Widest in the middle, and nothing at the ends. */
+export const bulge = (width: number) => (share: number) =>
+  width * Math.min(1, 2.2 * Math.sin(Math.PI * share));
+
+export function trackFromCircuit(id: string, circuit: Circuit): Track {
+  const lap = new Lap(circuit);
+  const points = circuit.line.map(([x, y]) => ({ x, y }));
+  const lanes = circuit.line.map(([x, y, left, right], index) => {
+    const [nx, ny] = circuit.line[(index + 1) % circuit.line.length] ?? [x, y];
+    return {
+      line: [
+        { x, y },
+        { x: nx, y: ny },
+      ],
+      halfWidth: Math.max(left, right),
+    };
+  });
+  const gates: Gate[] = lap.steps(0, lap.length, GATE_GAP).map((at) => {
+    const place = lap.at(at);
+    return gateAt(place, place.heading, Math.max(place.left, place.right));
+  });
+  const round = lap.steps(0, lap.length, circuit.spacing);
+  const closed = (side: Side) => round.map((at) => lap.beside(at, side, 0));
+
+  const barriers = [
+    barrier(circuit, lap, "left"),
+    barrier(circuit, lap, "right"),
+    ...circuit.walls.map(([from, to, side, out]) =>
+      lap.steps(from, to, 4).map((at) => lap.beside(at, side, out)),
+    ),
+  ];
+  const paved = [
+    ...circuit.old.map((corners) => corners.map(toPoint)),
+    ...circuit.runoffs.map((runoff) => {
+      const { inner, outer } = strip(lap, runoff, bulge(runoff[3]));
+      return [...inner, ...outer.toReversed()];
+    }),
+    pitLane(circuit, lap),
+  ];
+
+  // Pole is on the right, just behind the line.
+  const { heading } = lap.at(-circuit.grid.first);
+  const slot = lap.beside(-circuit.grid.first, "right", -3.2);
+  const start = { ...slot, heading };
+  return moveTo(start, {
+    id,
+    name: circuit.name,
+    cones: [],
+    markings: [closed("left"), closed("right")],
+    lanes,
+    gates,
+    timed: [[0, gates.length - 1]],
+    maySkip: 2,
+    conePenalty: 0,
+    offCoursePenalty: null,
+    hints: ["Cross the line to start your lap.", "Lap under way."],
+    barriers,
+    paved,
+    middle: points,
+    circuit,
+    origin: start,
+  });
+}
+
+/** Everything between the track and the barrier along the pits. */
+export function pitLane(circuit: Circuit, lap: Lap): Point[] {
+  const places = lap.steps(1985 - lap.length, 352, 4);
+  const out = (at: number) =>
+    between(circuit.barriers.left, at < 0 ? at + lap.length : at);
+  return [
+    ...places.map((at) => lap.beside(at, "left", 0)),
+    ...places.toReversed().map((at) => lap.beside(at, "left", out(at))),
+  ];
+}

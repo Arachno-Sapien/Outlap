@@ -1,4 +1,6 @@
-// The three events, laid out to the Formula Student rules.
+// The three Formula Student events, laid out to the rules, and real circuits.
+import kari from "../../tracks/kari.json" with { type: "json" };
+import { type Circuit, trackFromCircuit } from "./circuit.ts";
 import { SKIDPAD } from "./skidpad.ts";
 import { AUTOCROSS_RULES, layOut, type Track } from "./track.ts";
 
@@ -58,4 +60,11 @@ const AUTOCROSS: Track = {
   hints: ["One lap. Weave between the orange cones on the way.", ""],
 };
 
-export const TRACKS: [Track, ...Track[]] = [SKIDPAD, ACCELERATION, AUTOCROSS];
+export const KARI = trackFromCircuit("kari", kari as unknown as Circuit);
+
+export const TRACKS: [Track, ...Track[]] = [
+  SKIDPAD,
+  ACCELERATION,
+  AUTOCROSS,
+  KARI,
+];

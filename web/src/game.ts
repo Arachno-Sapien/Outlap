@@ -8,7 +8,7 @@ import { boxOf, Run } from "./run.ts";
 import type { RunPanel } from "./run-panel.ts";
 import type { Pose, TrackScene } from "./scene.ts";
 import type { CarSpec } from "./spec.ts";
-import type { Track } from "./track.ts";
+import { fenced, type Track } from "./track.ts";
 import { peakSlip, Sim } from "./wasm/outlap_wasm.js";
 import type { WheelSetup } from "./wheel.ts";
 
@@ -68,9 +68,11 @@ export class Game {
     this.#sim = new Sim(JSON.stringify(spec));
     this.#hands = new Hands(spec, peakSlip());
     this.#now = this.#before = this.#standing();
-    this.#run = new Run(track, boxOf(spec));
+    const lot = fenced(track);
+    this.#run = new Run(lot, boxOf(spec));
+    this.#putUpWalls();
     runPanel.start(this.#run, spec.name);
-    scene.setTrack(track);
+    scene.setTrack(lot);
     scene.setCar(spec);
     requestAnimationFrame((time) => {
       this.#lastFrame = time;
@@ -87,8 +89,9 @@ export class Game {
 
   /** Goes to another track. */
   setTrack(track: Track) {
-    this.#scene.setTrack(track);
-    this.reset(track);
+    const lot = fenced(track);
+    this.#scene.setTrack(lot);
+    this.reset(lot);
   }
 
   /** Puts the car back on the start, standing still, with every cone upright. */
@@ -99,6 +102,7 @@ export class Game {
     this.#gear = 1;
     this.#now = this.#before = this.#standing();
     this.#run = new Run(track, boxOf(this.#spec));
+    this.#putUpWalls();
     this.#runPanel.start(this.#run, this.#spec.name);
     this.#scene.standCones();
     this.#scene.snapCamera(0);
@@ -112,6 +116,27 @@ export class Game {
   /** Lets go of every key, because the page won't see them being released. */
   letGo() {
     this.#input.letGo();
+  }
+
+  #startNextLap() {
+    const lap = this.#run;
+    // Takes in the time before moving on.
+    this.#runPanel.show();
+    this.#run = lap.nextLap();
+    this.#runPanel.start(this.#run, this.#spec.name, lap);
+  }
+
+  /** Tells the physics where the barriers are. */
+  #putUpWalls() {
+    const { front, back, side } = boxOf(this.#spec);
+    const walls = (this.#run.track.barriers ?? []).flatMap((line) =>
+      line.slice(1).flatMap((to, i) => {
+        const from = line[i] ?? to;
+        // The physics measures from the centre of gravity, not from the nose.
+        return [from.x + front, from.y, to.x + front, to.y];
+      }),
+    );
+    this.#sim.setWalls(front, back, side, new Float64Array(walls));
   }
 
   /** Where the car is now, measured from where its nose starts. */
@@ -141,6 +166,8 @@ export class Game {
         for (const cone of this.#run.step(state, next)) {
           this.#scene.knockCone(cone, next);
         }
+        this.#sim.setOnGrass(this.#run.wheelsOnGrass);
+        if (this.#run.isLapOver) this.#startNextLap();
         this.#before = this.#now;
         this.#now = {
           state: next,

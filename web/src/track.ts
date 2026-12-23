@@ -3,6 +3,8 @@
 // Every track is in metres, with the front of the car starting at x = 0, y = 0
 // and pointing along x. y is to the driver's left.
 
+import type { Circuit } from "./circuit.ts";
+
 export interface Point {
   x: number;
   y: number;
@@ -50,6 +52,36 @@ export interface Track {
   offCoursePenalty: number | null;
   /** What to tell the driver on the way to each gate. The last one stays. */
   hints: string[];
+  /** Barriers the car can't go through, as lines of points. */
+  barriers?: Point[][];
+  /**
+   * Set for a circuit, which is lapped again and again. Where it has no lane
+   * and isn't paved there is grass. `origin` is where the car starts in the
+   * circuit's own measurements.
+   */
+  circuit?: Circuit;
+  origin?: Point & { heading: number };
+  paved?: Point[][];
+  /** The middle of a circuit, for the map. */
+  middle?: Point[];
+}
+
+/** The same track with a barrier round it, if it has none of its own. */
+export function fenced(track: Track): Track {
+  if (track.barriers) return track;
+  const places = [...track.cones, ...track.lanes.flatMap(({ line }) => line)];
+  const [xs, ys] = [places.map(({ x }) => x), places.map(({ y }) => y)];
+  const ROOM = 15;
+  const [left, right] = [Math.min(...xs) - ROOM, Math.max(...xs) + ROOM];
+  const [low, high] = [Math.min(...ys) - ROOM, Math.max(...ys) + ROOM];
+  const corners = [
+    { x: left, y: low },
+    { x: right, y: low },
+    { x: right, y: high },
+    { x: left, y: high },
+    { x: left, y: low },
+  ];
+  return { ...track, barriers: [corners] };
 }
 
 /** D 10.1.7: what cones and leaving the track cost in autocross. */
@@ -212,6 +244,11 @@ export function moveTo(
     ...track,
     cones: track.cones.map(place),
     markings: track.markings.map((line) => line.map(place)),
+    ...(track.barriers && {
+      barriers: track.barriers.map((line) => line.map(place)),
+    }),
+    ...(track.paved && { paved: track.paved.map((line) => line.map(place)) }),
+    ...(track.middle && { middle: track.middle.map(place) }),
     lanes: track.lanes.map((lane) => ({ ...lane, line: lane.line.map(place) })),
     gates: track.gates.map((gate) => ({
       ...gate,
@@ -240,6 +277,18 @@ export function distanceTo(line: Point[], point: Point): number {
     least = Math.min(least, nearestOn(a, b, point).distance);
   }
   return least;
+}
+
+/** Whether a point is inside this outline. */
+export function isInside(outline: Point[], { x, y }: Point): boolean {
+  let inside = false;
+  outline.forEach((a, index) => {
+    const b = outline[(index + 1) % outline.length] as Point;
+    // Counts how often a line going right from the point crosses the outline.
+    if (a.y > y === b.y > y) return;
+    if (x < a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x)) inside = !inside;
+  });
+  return inside;
 }
 
 export const isOnTrack = (track: Track, point: Point): boolean =>

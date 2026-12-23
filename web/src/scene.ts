@@ -18,23 +18,23 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  NeutralToneMapping,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   RepeatWrapping,
   Scene,
   SRGBColorSpace,
   WebGLRenderer,
 } from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { boxCar, type CarParts, fitModel } from "./car.ts";
 import type { CarState } from "./car-state.ts";
+import { makeBarriers, makeCircuit, makeHills } from "./scenery.ts";
+import { HORIZON, Sky, SUN } from "./sky.ts";
 import type { CarSpec } from "./spec.ts";
 import type { Cone, Track } from "./track.ts";
 
 const TARMAC = 0x5a5f66;
-const SKY = 0x9fb0bd;
 const CHALK = 0xf3f1ea;
 const MARKING = 0xffd02b;
 const RUBBER = 0x17191c;
@@ -42,8 +42,13 @@ const RUBBER = 0x17191c;
 /** Size of one repeat of the ground pattern, m. */
 const TILE = 10;
 const MARKING_WIDTH = 0.1;
+/** Half the size of the square round the car that has shadows, m. */
+const SHADOWS = 32;
 /** How quickly a cone sliding along the ground slows down, m/s^2. */
 const CONE_FRICTION = 7;
+
+/** How much there is to draw. */
+export type Graphics = "full" | "light";
 
 /** Everything needed to draw one frame. Angles in rad, lengths in m. */
 export interface Pose {
@@ -75,7 +80,12 @@ interface Tumble {
 export class TrackScene {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
-  readonly #camera = new PerspectiveCamera(55, 1, 0.1, 400);
+  readonly #camera = new PerspectiveCamera(55, 1, 0.3, 1200);
+  readonly #sky = new Sky();
+  readonly #sun = new DirectionalLight(0xfff1dc, 3.4);
+  readonly #hills = makeHills();
+  #surroundings = new Group();
+  #graphics: Graphics = "full";
   readonly #ground: Mesh;
   readonly #model: Object3D | undefined;
   #parts: CarParts = { car: new Group(), body: new Group(), wheels: [] };
@@ -93,43 +103,71 @@ export class TrackScene {
   constructor(canvas: HTMLCanvasElement, model?: Object3D) {
     this.#renderer = new WebGLRenderer({ canvas, antialias: true });
     this.#camera.up.set(0, 0, 1);
-    this.#scene.background = new Color(SKY);
-    // Fades the ground into the sky, so it seems to have no edge.
-    this.#scene.fog = new Fog(SKY, 35, 230);
-    this.#scene.add(new HemisphereLight(0xffffff, TARMAC, 2.2));
-    const sun = new DirectionalLight(0xfff3dc, 2.2);
-    sun.position.set(-3, 5, 8);
-    this.#scene.add(sun);
+    this.#renderer.toneMapping = NeutralToneMapping;
+    this.#renderer.toneMappingExposure = 1.15;
+    // Fades the land into the sky, so it seems to have no edge.
+    this.#scene.fog = new Fog(HORIZON, 90, 900);
+    // The sky lights everything from above, and the ground a little from below.
+    this.#scene.add(new HemisphereLight(0xdbe7f4, 0x8a8071, 2.1));
+    this.#sun.castShadow = true;
+    // Shadows are only drawn round the car, where they can be seen well.
+    this.#sun.shadow.mapSize.set(2048, 2048);
+    this.#sun.shadow.bias = -0.0004;
+    this.#sun.shadow.normalBias = 0.02;
+    const { camera } = this.#sun.shadow;
+    [camera.left, camera.right] = [-SHADOWS, SHADOWS];
+    [camera.bottom, camera.top] = [-SHADOWS, SHADOWS];
+    [camera.near, camera.far] = [10, 170];
+    this.#scene.add(this.#sun, this.#sun.target, this.#hills);
 
     this.#ground = makeGround();
     this.#scene.add(this.#ground);
     this.#model = model;
     if (model) this.#polish(model);
+    this.#scene.add(this.#sky.dome);
+    this.setGraphics("full");
+  }
+
+  /** "light" leaves out what costs a weak graphics chip the most. */
+  setGraphics(graphics: Graphics) {
+    this.#graphics = graphics;
+    const isFull = graphics === "full";
+    this.#renderer.shadowMap.enabled = isFull;
+    this.#sun.castShadow = isFull;
+    this.#sky.hasClouds = isFull;
+    this.#scene.traverse((part) => {
+      if (part instanceof Mesh) part.material.needsUpdate = true;
+    });
   }
 
   /** Gives shiny paint and metal something to reflect. */
   #polish(model: Object3D) {
-    const reflections = new PMREMGenerator(this.#renderer);
-    const { texture } = reflections.fromScene(new RoomEnvironment(), 0.04);
-    reflections.dispose();
+    const texture = this.#sky.reflection(this.#renderer);
     model.traverse((part) => {
       // Not for the whole scene, or the ground would pay for it on every pixel.
       if (!(part instanceof Mesh)) return;
       part.material.envMap = texture;
-      part.material.envMapIntensity = 0.5;
+      part.material.envMapIntensity = 0.75;
+      part.castShadow = part.receiveShadow = true;
     });
   }
 
   /** Puts out the cones and paints the lines. */
   setTrack(track: Track) {
-    for (const old of [this.#markings, ...this.#cones]) {
+    for (const old of [this.#markings, this.#surroundings, ...this.#cones]) {
       this.#scene.remove(old);
       dispose(old);
     }
     this.#track = track;
     this.#markings = makeMarkings(track);
     this.#cones = makeCones(track.cones);
-    this.#scene.add(this.#markings, ...this.#cones);
+    // A circuit has its own land. The other tracks are on an open car park.
+    this.#ground.visible = !track.circuit;
+    this.#surroundings = new Group().add(
+      makeBarriers(track),
+      makeCircuit(track),
+    );
+    this.#scene.add(this.#markings, this.#surroundings, ...this.#cones);
     this.standCones();
   }
 
@@ -216,6 +254,13 @@ export class TrackScene {
       spin.rotation.y = pose.spin[index] ?? 0;
     });
 
+    this.#sky.move(seconds);
+    for (const far of [this.#sky.dome, this.#hills]) {
+      far.position.set(pose.x, pose.y, 0);
+    }
+    this.#sun.target.position.set(pose.x, pose.y, 0);
+    this.#sun.position.copy(this.#sun.target.position).addScaledVector(SUN, 90);
+
     // The ground follows the car a whole tile at a time, so it never runs out
     // and never seems to move.
     this.#ground.position.x = Math.round(pose.x / TILE) * TILE;
@@ -236,7 +281,8 @@ export class TrackScene {
   #resize() {
     const { clientWidth, clientHeight } = this.#renderer.domElement;
     // Sharper than this costs a weak graphics chip more than it shows.
-    const ratio = Math.min(devicePixelRatio, 1.5);
+    const most = this.#graphics === "full" ? 1.5 : 1;
+    const ratio = Math.min(devicePixelRatio, most);
     const { width, height } = this.#renderer.domElement;
     if (
       width === Math.floor(clientWidth * ratio) &&
@@ -296,10 +342,12 @@ function makeGround(): Mesh {
   texture.anisotropy = 8;
   const width = 500;
   texture.repeat.set(width / TILE, width / TILE);
-  return new Mesh(
+  const mesh = new Mesh(
     new PlaneGeometry(width, width),
     new MeshLambertMaterial({ color: TARMAC, map: texture }),
   );
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** A flat strip along each line painted on the track. */
@@ -311,7 +359,8 @@ function makeMarkings(track: Track): Mesh {
       const from = line[index - 1] ?? { x, y };
       const to = line[index + 1] ?? { x, y };
       const [dx, dy] = [to.x - from.x, to.y - from.y];
-      const half = MARKING_WIDTH / 2 / Math.hypot(dx, dy);
+      const width = track.circuit ? 2 * MARKING_WIDTH : MARKING_WIDTH;
+      const half = width / 2 / Math.hypot(dx, dy);
       const first = corners.length / 3;
       corners.push(x - dy * half, y + dx * half, 0.01);
       corners.push(x + dy * half, y - dx * half, 0.01);
@@ -323,7 +372,17 @@ function makeMarkings(track: Track): Mesh {
   const shape = new BufferGeometry();
   shape.setAttribute("position", new Float32BufferAttribute(corners, 3));
   shape.setIndex(triangles);
-  return new Mesh(shape, new MeshBasicMaterial({ color: CHALK }));
+  shape.computeVertexNormals();
+  const paint = new MeshLambertMaterial({ color: CHALK });
+  // On top of everything else on the ground, however far away it is.
+  Object.assign(paint, {
+    polygonOffset: true,
+    polygonOffsetFactor: -9,
+    polygonOffsetUnits: -9,
+  });
+  const mesh = new Mesh(shape, paint);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** One draw call for each part, however many cones there are. */
@@ -353,6 +412,7 @@ function makeCones(cones: Cone[]): InstancedMesh[] {
     );
     // Its size is only measured once, and cones can be knocked out of it.
     mesh.frustumCulled = false;
+    mesh.castShadow = true;
     cones.forEach((cone, index) => {
       mesh.setColorAt(index, new Color(colourOf(cone)));
     });
@@ -371,14 +431,14 @@ function dispose(root: Object3D) {
   });
 }
 
-/** A soft patch instead of real shadows, which cost a weak laptop too much. */
+/** The dark patch right under a car, which the sun's shadow alone misses. */
 function makeShadow(spec: CarSpec): Mesh {
   const { wheelbase, track_rear, front_weight } = spec.chassis;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 64;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("no 2D canvas");
-  softDisc(context, 32, 32, 32, 0.85);
+  softDisc(context, 32, 32, 32, 0.6);
   const shadow = new Mesh(
     new PlaneGeometry(wheelbase * 2, track_rear * 1.7),
     new MeshBasicMaterial({
