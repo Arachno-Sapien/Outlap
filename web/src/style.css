@@ -1381,6 +1381,20 @@ dd {
   }
 }
 
+/* Too narrow for the logo and the bar next to each other. */
+@media (max-width: 46rem) {
+  #top h1 {
+    display: none;
+  }
+}
+
+/* The bar takes two lines here. */
+@media (max-width: 37rem) {
+  #panels {
+    inset: 5.25rem 0.5rem 0.5rem;
+  }
+}
+
 @media (max-width: 30rem) {
   header h2 {
     font-size: 1.5rem;
@@ -1392,15 +1406,6 @@ dd {
 
   .bar {
     position: static;
-  }
-
-  #top h1 {
-    display: none;
-  }
-
-  /* The bar takes two lines here. */
-  #panels {
-    inset: 5.25rem 0.5rem 0.5rem;
   }
 
   /* The bar closes panels too, and here there is no room for both. */

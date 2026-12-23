@@ -13,7 +13,7 @@ export function mountGraphics(
 ) {
   const names: Record<Graphics, string> = {
     full: "Full",
-    medium: "Medium, without camera effects",
+    medium: "Medium",
     light: "Light, for slow computers",
   };
   const picker = make(

@@ -334,6 +334,11 @@ try {
   let isQuiet = false;
   /** Keeps the panels off the thumbs, the road and the steering wheel. */
   const arrange = () => {
+    // From the driver's seat the speed is at the top too. In a narrow window the
+    // timer makes room for it, and in a very narrow one it goes underneath.
+    const isTight = !isTouch && isInside && innerWidth < 900;
+    const below = isTight && innerWidth < 600 ? (isQuiet ? 0.12 : 0.27) : 0;
+    panels.place("timer", isTight ? 0 : 0.5, 0);
     if (isTouch) {
       // Upright there is only room for them below the timer, which shrinks once
       // the car is moving.
@@ -344,8 +349,8 @@ try {
       panels.place("map", isSwapped ? 0 : 1, down);
       panels.place("controls", 0.5, 0.3);
     } else {
-      panels.place("dash", isInside ? 1 : 0.5, isInside ? 0 : 1);
-      panels.place("map", isWide ? 0 : 1, isWide ? 1 : 0.4);
+      panels.place("dash", isInside ? 1 : 0.5, isInside ? below : 1);
+      panels.place("map", isWide ? 0 : 1, isWide ? 1 : below > 0 ? 0.5 : 0.4);
       panels.place("controls", 1, 1);
     }
   };
