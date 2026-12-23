@@ -97,6 +97,8 @@ const angleBetween = (a: number, b: number) =>
 
 /** Rules allow lanes from 3 m, but cones aren't always put out exactly. */
 const WIDTHS = { least: 2, most: 10 };
+/** Cones 1.5 m apart, far closer than on real tracks, still give fewer. */
+const MOST_PAIRS = 15;
 /** Furthest from one pair to the next, m. There can be none near the start. */
 const LONGEST_STEP = 14;
 
@@ -125,7 +127,7 @@ function pairUp(cones: Cone[]): Pair[] {
       `The track is about ${typical.toFixed(1)} m wide, and it should be 3 to ${WIDTHS.most} m. Check that the positions are in metres.`,
     );
   }
-  return blues
+  const pairs = blues
     .flatMap((blue) =>
       yellows.map((yellow) => {
         const [dx, dy] = [yellow.x - blue.x, yellow.y - blue.y];
@@ -141,6 +143,13 @@ function pairUp(cones: Cone[]): Pair[] {
       }),
     )
     .filter(({ width }) => width >= WIDTHS.least && width <= WIDTHS.most);
+  // Following the track takes longer the more ways there are to go.
+  if (pairs.length > MOST_PAIRS * blues.length) {
+    throw new ConeFileError(
+      "The cones are too close together to tell where the track goes.",
+    );
+  }
+  return pairs;
 }
 
 function follow(

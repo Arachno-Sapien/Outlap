@@ -42,6 +42,8 @@ export async function mountBodies(options: Options) {
   /** How the game's own car was set up when it was last used. */
   let stock = defaults.ev;
   let isFitting = false;
+  /** Counts the choices, to tell when one has been overtaken by another. */
+  let choices = 0;
 
   const list = make("fieldset", { className: "cards" });
   list.ariaLabel = "Body";
@@ -147,6 +149,8 @@ export async function mountBodies(options: Options) {
   /** Changes to another car. Without an id, to the one that comes with the game. */
   async function choose(id?: string) {
     say("");
+    choices += 1;
+    const choice = choices;
     const car = cars.cars.find((other) => other.id === id);
     if (!own) stock = options.current();
     if (!car) {
@@ -155,17 +159,22 @@ export async function mountBodies(options: Options) {
       return;
     }
     const body = await open(car);
+    // A big car can take longer to open than a smaller one chosen after it.
+    if (choice !== choices) return;
     if (!body) return show();
     wear(car, body);
     options.onCar(car.spec);
   }
 
   async function open(car: OwnCar): Promise<Object3D | undefined> {
-    const model = await cars.model(car.id);
     try {
+      const model = await cars.model(car.id);
       if (model) return await readModel(model);
     } catch (error) {
+      // It may well open next time, so it stays where it is.
       console.warn("A saved car didn't open.", error);
+      say(`${car.name} didn't open. Reload the page and try again.`);
+      return undefined;
     }
     await cars.remove(car.id);
     say(
@@ -174,17 +183,22 @@ export async function mountBodies(options: Options) {
     return undefined;
   }
 
-  async function forget(car: OwnCar) {
-    const model = await cars.model(car.id);
+  async function forget({ id }: OwnCar) {
+    // As it is set up now, which can be later than when its card was made.
+    const car = cars.cars.find((other) => other.id === id);
+    if (!car) return show();
+    const model = await cars.model(id).catch(() => undefined);
     const wasOwn = own?.id === car.id;
     if (wasOwn) await choose();
     await cars.remove(car.id);
     show();
-    say(`Deleted ${car.name}.`, async () => {
+    const undo = async () => {
       if (model) await cars.add(car, model);
-      if (wasOwn) await choose(car.id);
+      if (wasOwn) await choose(id);
       show();
-    });
+    };
+    // Without its model there is nothing to bring back.
+    say(`Deleted ${car.name}.`, model && undo);
   }
 
   async function download(car: OwnCar) {
@@ -268,18 +282,25 @@ export async function mountBodies(options: Options) {
     get isOwn() {
       return own !== undefined;
     },
-    /** The car to start with, if the one in use has gone. */
-    get lost(): CarSpec | undefined {
-      return isLost ? stock : undefined;
+    /**
+     * How the car to start with is set up, if this knows better than what was
+     * last in use. Another tab may have been set up since, with another car.
+     */
+    get start(): CarSpec | undefined {
+      return isLost ? stock : own?.spec;
     },
     /** Changes to the game's own car, set up like this. Gives back an undo. */
     async useStock(spec: CarSpec): Promise<() => void> {
       const [before, id] = [options.current(), own?.id];
       if (id) await choose();
+      const kept = stock;
       options.onCar(spec);
       return async () => {
         if (id) await choose(id);
         options.onCar(before);
+        // Choosing a car took the set-up from the link for ours.
+        stock = kept;
+        remember();
       };
     },
     /** Keeps how the player's own car is set up. */

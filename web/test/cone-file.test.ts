@@ -169,6 +169,21 @@ test("lines that aren't cones are left out, and named", () => {
   assert.deepEqual(skipped, ["midpoint", "<b>x</b>", "constructor"]);
 });
 
+test("a crowd of cones is refused before it takes long to follow", () => {
+  const text = Array.from({ length: 2900 }, (_, i) =>
+    i % 2 ? `blue,${10 + i * 0.13},2` : `yellow,${10 + i * 0.13},-2`,
+  ).join("\n");
+  const before = performance.now();
+  assert.throws(() => trackFromCones("x", text), /too close together/);
+  assert.ok(performance.now() - before < 3000);
+  // As many cones, as far apart as on a tight real track.
+  const real = Array.from({ length: 1200 }, (_, i) => {
+    const x = 10 + Math.floor(i / 2) * 1.6;
+    return i % 2 ? `blue,${x},1.5` : `yellow,${x},-1.5`;
+  }).join("\n");
+  assert.ok(trackFromCones("x", real).cones.length >= 1200);
+});
+
 test("a file that can't be used says why", () => {
   const rows = toFile(loop, seeded(6));
   const scaled = (by: number) =>

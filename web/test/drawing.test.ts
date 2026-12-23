@@ -142,6 +142,21 @@ test("breaking the rules of an event is only advice", () => {
   assert.equal(planOf(loop)?.advice.length, 2, "both long straights");
 });
 
+test("a track of tens of kilometres is refused before it is laid out", () => {
+  // Small enough to send as a link, and it would hold up the game for minutes.
+  const corners = Array.from({ length: 100 }, (_, i) => ({
+    x: i % 2 ? 1000 : -1000,
+    y: 20 * i - 1000,
+  }));
+  const far: Drawing = { ...LOOP, corners, isLoop: false, slaloms: [] };
+  assert.ok(isDrawing(far));
+  const before = performance.now();
+  const plan = planOf(far);
+  assert.ok(performance.now() - before < 200, "straight away");
+  assert.match(plan?.problems.join() ?? "", /2[0-9]\.[0-9] km long/);
+  assert.equal(trackFrom(far), undefined);
+});
+
 test("nothing is planned until there is a line to follow", () => {
   assert.equal(planOf(drawing([])), undefined);
   assert.equal(planOf(drawing([at(1, 1)])), undefined);

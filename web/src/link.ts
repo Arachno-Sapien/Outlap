@@ -3,7 +3,7 @@
 // There is no server behind them. All of it is in the part after the #, which
 // browsers don't send to anybody. The player's name is never put in.
 import { isLook, type Look } from "./look.ts";
-import { isOwnTrack, type OwnTrack } from "./own-tracks.ts";
+import { isOwnTrack, type OwnTrack, toTrack } from "./own-tracks.ts";
 import type { CarSpec } from "./spec.ts";
 
 export interface Shared {
@@ -70,7 +70,9 @@ export async function fromLink(
     const text = await pass(packed, new DecompressionStream("deflate-raw"));
     const { spec, look, track } = JSON.parse(new TextDecoder().decode(text));
     if (!isValid(spec) || !isLook(look)) return undefined;
-    const isTrack = typeof track === "string" || isOwnTrack(track);
+    // Only tracks that can be driven are ever put in a link.
+    const isTrack =
+      typeof track === "string" || (isOwnTrack(track) && toTrack(track));
     if (track !== undefined && !isTrack) return undefined;
     return { spec, look, track };
   } catch {

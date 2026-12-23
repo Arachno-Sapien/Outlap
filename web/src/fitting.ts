@@ -265,7 +265,7 @@ function fit(
     show();
   }
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let pressed = { x: 0, y: 0 };
     const press = ({ clientX, clientY }: PointerEvent) => {
       pressed = { x: clientX, y: clientY };
@@ -277,14 +277,16 @@ function fit(
     };
     view.addEventListener("pointerdown", press);
     view.addEventListener("pointerup", release);
-    const leave = (brought?: Brought) => {
+    const leave = () => {
       view.removeEventListener("pointerdown", press);
       view.removeEventListener("pointerup", release);
       scene.showStage(undefined);
       root.replaceChildren();
-      resolve(brought);
     };
-    cancel.addEventListener("click", () => leave());
+    cancel.addEventListener("click", () => {
+      leave();
+      resolve(undefined);
+    });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!isWhole(axles)) return;
@@ -303,10 +305,16 @@ function fit(
       use.disabled = cancel.disabled = true;
       use.textContent = "Saving";
       await breathe();
-      const made = specFor(axles, answers, usual);
-      const car = { name: answers.name, made, spec: made };
-      const model = buildCar(patches, axles, answers.wheelbase);
-      leave({ car, file: await writeFile(model, car) });
+      try {
+        const made = specFor(axles, answers, usual);
+        const car = { name: answers.name, made, spec: made };
+        const model = buildCar(patches, axles, answers.wheelbase);
+        resolve({ car, file: await writeFile(model, car) });
+      } catch (error) {
+        reject(error);
+      } finally {
+        leave();
+      }
     });
     show();
     name.focus({ preventScroll: true });

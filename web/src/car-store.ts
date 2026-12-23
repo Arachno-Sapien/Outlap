@@ -95,16 +95,16 @@ export class CarStore {
     return store;
   }
 
-  /** The file with this car's model, unless the browser has deleted it. */
+  /**
+   * The file with this car's model. Undefined only if the browser has deleted
+   * it. Throws if it can't be read now, which says nothing about whether it is
+   * still there.
+   */
   async model(id: string): Promise<ArrayBuffer | undefined> {
     const loose = this.#loose.get(id);
     if (loose || !this.#base) return loose;
-    try {
-      const models = this.#base.transaction("models").objectStore("models");
-      return await settled(models.get(id));
-    } catch {
-      return undefined;
-    }
+    const models = this.#base.transaction("models").objectStore("models");
+    return await settled(models.get(id));
   }
 
   /** Returns false if the browser refused to keep it. */
@@ -134,7 +134,14 @@ export class CarStore {
     const next = { ...car, spec };
     this.cars = this.cars.map((other) => (other.id === id ? next : other));
     if (this.#loose.has(id)) return;
-    await this.#write((change) => change.objectStore("cars").put(next));
+    await this.#write((change) => {
+      const kept = change.objectStore("cars");
+      const request = kept.get(id);
+      // Another tab may have deleted it, and this mustn't bring half of it back.
+      request.onsuccess = () => {
+        if (request.result) kept.put(next);
+      };
+    });
   }
 
   async remove(id: string) {

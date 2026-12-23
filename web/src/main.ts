@@ -110,7 +110,8 @@ try {
       }
     },
   });
-  if (bodies.lost) setups.setCurrent(bodies.lost);
+  if (bodies.start) setups.setCurrent(bodies.start);
+  setups.onChange = (spec) => bodies.keep(spec);
   const pages = mountPages(find, {
     canLeave: () => !isBusy(),
     onOpen: (page) => {
@@ -149,7 +150,6 @@ try {
     // The name counts too, because best times are kept with it.
     if (!hasNewBody && JSON.stringify(spec) === JSON.stringify(driven)) return;
     driven = spec;
-    bodies.keep(spec);
     game.setCar(spec);
     sound.setCylinders(engineIn(spec)?.cylinders ?? 4);
   };

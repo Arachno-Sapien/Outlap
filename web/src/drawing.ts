@@ -40,6 +40,8 @@ export interface Plan {
 
 export const MAX_CORNERS = 100;
 export const WIDTHS: [least: number, most: number] = [3, 10];
+/** Longest a track can be, m. */
+const LONGEST = 5000;
 /** Furthest a corner can be from the middle of the drawing, m. */
 const FURTHEST = 1000;
 
@@ -185,10 +187,6 @@ export function planOf(drawing: Drawing): Plan | undefined {
     pieces.push({ straight: RUN_OFF, width });
   }
 
-  const layout = layOut(isLoop ? start : along(-LEAD_IN), pieces, {
-    isLoop,
-    heading,
-  });
   const timed = isLoop ? pieces : pieces.slice(1, -1);
   const length = timed.reduce(
     (sum, piece) =>
@@ -198,6 +196,24 @@ export function planOf(drawing: Drawing): Plan | undefined {
         : (piece.radius * Math.abs(piece.turn) * Math.PI) / 180),
     0,
   );
+  // Before anything is laid out, because a track this long would take minutes,
+  // and one from a link would do that every time the game starts.
+  if (length > LONGEST) {
+    const layout = {
+      cones: [],
+      markings: [],
+      lanes: [],
+      gates: [],
+      slaloms: [],
+    };
+    const problem = `This track is ${(length / 1000).toFixed(1)} km long, and it can be ${LONGEST / 1000} km at most.`;
+    return { layout, start, length, problems: [problem], advice: [] };
+  }
+
+  const layout = layOut(isLoop ? start : along(-LEAD_IN), pieces, {
+    isLoop,
+    heading,
+  });
   if (length >= 1500) {
     advice.push("At events a lap is shorter than 1500 m.");
   }

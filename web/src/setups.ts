@@ -9,6 +9,8 @@ const SAVED = "outlap.setups";
 export class Setups extends SavedList<CarSpec> {
   /** The car in use, saved under a name or not. */
   current: CarSpec;
+  /** Called with every change to it. */
+  onChange: (spec: CarSpec) => void = () => {};
 
   constructor(
     store: Store,
@@ -23,6 +25,7 @@ export class Setups extends SavedList<CarSpec> {
   /** Returns false if the browser refused to store it. */
   setCurrent(spec: CarSpec): boolean {
     this.current = spec;
+    this.onChange(spec);
     return this.write(CURRENT, spec);
   }
 }

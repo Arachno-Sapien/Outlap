@@ -20,11 +20,11 @@ const drawing: OwnTrack = {
   name: "Köln – 東京 <b>",
   width: 4.5,
   isLoop: true,
-  corners: Array.from({ length: 30 }, (_, i) => ({
-    x: Math.round(120 + 90 * Math.cos(i / 4.8)),
-    y: Math.round(75 + 60 * Math.sin(i / 4.8)),
+  corners: Array.from({ length: 9 }, (_, i) => ({
+    x: Math.round(120 + 90 * Math.cos((2 * Math.PI * i) / 9)),
+    y: Math.round(75 + 60 * Math.sin((2 * Math.PI * i) / 9)),
   })),
-  slaloms: [2, 7],
+  slaloms: [2],
 };
 
 test("a link brings back what was put in it, and stays short", async () => {
@@ -70,6 +70,19 @@ test("a broken or made-up link brings nothing", async () => {
     await pack({ spec, look: USUAL_LOOK, track: { kind: "drawing" } }),
     await pack({ spec, look: USUAL_LOOK, track: 7 }),
     await pack({}),
+    // It would hold up the game for a long time to lay this one out.
+    await pack({
+      spec,
+      look: USUAL_LOOK,
+      track: {
+        ...drawing,
+        slaloms: [],
+        corners: Array.from({ length: 100 }, (_, i) => ({
+          x: i % 2 ? 1000 : -1000,
+          y: 20 * i - 1000,
+        })),
+      },
+    }),
   ]) {
     assert.equal(await fromLink(bad, isValid), undefined, bad.slice(0, 40));
   }
