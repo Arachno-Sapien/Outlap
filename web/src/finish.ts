@@ -3,6 +3,7 @@
 // worked out from the place on the car, so the file needs no pictures.
 import {
   CanvasTexture,
+  type Material,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -199,6 +200,16 @@ const FINISHES: Record<
   },
 };
 
+/**
+ * How each glove is bent, and which way its arm went off as it was made. Not in the
+ * `userData` of anything, because a car file can put whatever it likes in there.
+ */
+export const wrists = new WeakMap<
+  Material,
+  { bend: Quaternion; arm: Vector3 }
+>();
+const finished = new WeakSet<Object3D>();
+
 /** Cloth in the car's own colours, on a wrist that `bendWrist` can bend. */
 function glove(from: MeshStandardMaterial, hand: Object3D, elbow: Object3D) {
   const cloth = from.clone();
@@ -207,7 +218,7 @@ function glove(from: MeshStandardMaterial, hand: Object3D, elbow: Object3D) {
   const arm = hand
     .worldToLocal(elbow.getWorldPosition(new Vector3()))
     .normalize();
-  cloth.userData = { bend, arm };
+  wrists.set(cloth, { bend, arm });
   const uniforms = { bend: { value: bend }, arm: { value: arm } };
   return patterned(cloth, CLOTH, uniforms, "", BENT);
 }
@@ -217,16 +228,16 @@ export function bendWrist(hand: Object3D, elbow: Vector3) {
   const now = hand.worldToLocal(elbow.clone()).normalize();
   hand.traverse((part) => {
     if (!(part instanceof Mesh)) return;
-    const { bend, arm } = part.material.userData;
-    if (bend) bend.setFromUnitVectors(arm, now);
+    const wrist = wrists.get(part.material);
+    wrist?.bend.setFromUnitVectors(wrist.arm, now);
   });
 }
 
 /** Gives a model made by tools/build.ts its real materials. */
 export function finish(model: Object3D) {
   // It comes back whenever the player goes back to one of the game's cars.
-  if (model.userData.isFinished) return;
-  model.userData.isFinished = true;
+  if (finished.has(model)) return;
+  finished.add(model);
   const done = new Map<string, MeshStandardMaterial>();
   model.updateMatrixWorld(true);
   model.traverse((part) => {
@@ -238,14 +249,14 @@ export function finish(model: Object3D) {
     const elbow = side && model.getObjectByName(`Forearm_${side}`);
     const key = side ?? (from.name === "rubber" ? part.uuid : "");
     const name = `${key} ${from.name}`;
-    const finished =
+    const made =
       done.get(name) ??
       (elbow && part.parent
         ? glove(from, part.parent, elbow)
         : FINISHES[from.name]?.(from, part));
-    if (!finished) return;
-    finished.name = from.name;
-    done.set(name, finished);
-    part.material = finished;
+    if (!made) return;
+    made.name = from.name;
+    done.set(name, made);
+    part.material = made;
   });
 }

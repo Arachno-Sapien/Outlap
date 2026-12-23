@@ -197,18 +197,26 @@ export const OLD_TARMAC = `
   worn = 0.25 * (old - 0.6);`;
 
 /**
+ * What materials were like before they were made plain. Not in their `userData`,
+ * because a car file that a player opens can put anything in there.
+ */
+const whole = new WeakMap<Material, { bumps: Texture | null; coat: number }>();
+
+/**
  * Leaves out what a weak graphics chip can't afford: bumps, lacquer and the finer
  * half of every pattern.
  */
 export function simplify(material: Material, isPlain: boolean) {
   if (!(material instanceof MeshStandardMaterial)) return;
-  const kept = material.userData;
-  kept.bumps ??= material.normalMap;
-  material.normalMap = isPlain ? null : kept.bumps;
-  if (material instanceof MeshPhysicalMaterial) {
-    kept.coat ??= material.clearcoat;
-    material.clearcoat = isPlain ? 0 : kept.coat;
-  }
+  const coated =
+    material instanceof MeshPhysicalMaterial ? material : undefined;
+  const { bumps, coat } = whole.get(material) ?? {
+    bumps: material.normalMap,
+    coat: coated?.clearcoat ?? 0,
+  };
+  whole.set(material, { bumps, coat });
+  material.normalMap = isPlain ? null : bumps;
+  if (coated) coated.clearcoat = isPlain ? 0 : coat;
   material.defines ??= {};
   if (isPlain) material.defines.PLAIN = "";
   else delete material.defines.PLAIN;

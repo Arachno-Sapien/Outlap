@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
-import { Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
-import { bendWrist } from "../src/finish.ts";
+import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial } from "three";
+import { bendWrist, finish, wrists } from "../src/finish.ts";
 import { Pace } from "../src/graphics.ts";
 import { SUN } from "../src/sky.ts";
-import { PHOTOS } from "../src/surfaces.ts";
+import { PHOTOS, simplify } from "../src/surfaces.ts";
 
 const LOOK = new URL("../../assets/look/", import.meta.url);
 const textOf = (path: string) =>
@@ -42,28 +42,57 @@ test("the sky is as bright in the game as in its photograph", () => {
   assert.ok(Math.abs(SUN.length() - 1) < 1e-9);
 });
 
-test("the end of a glove goes along with the arm, however the wheel is turned", () => {
-  const [bend, arm] = [
-    new Quaternion(),
-    new Vector3(0.3, -0.2, 0.9).normalize(),
-  ];
-  const material = new MeshStandardMaterial();
-  material.userData = { bend, arm };
-  const hand = new Group().add(new Mesh(undefined, material));
+/** A hand and an arm, named as in the game's own cars. */
+function armed() {
+  const model = new Group();
+  const [hand, forearm] = [new Group(), new Group()];
+  [hand.name, forearm.name] = ["Hand_L", "Forearm_L"];
+  const from = new MeshStandardMaterial();
+  from.name = "crimson";
+  const glove = new Mesh(undefined, from);
+  glove.name = "Hand_L_crimson";
   hand.position.set(0.1, 0.2, 0.3);
-  const elbow = hand.localToWorld(arm.clone().multiplyScalar(0.25));
+  forearm.position.set(0.18, 0.15, 0.53);
+  model.add(hand.add(glove), forearm);
+  return { model, hand, glove, elbow: forearm.position };
+}
+
+test("the end of a glove goes along with the arm, however the wheel is turned", () => {
+  const { model, hand, glove, elbow } = armed();
+  finish(model);
+  const wrist = wrists.get(glove.material);
+  assert.ok(wrist);
   for (const turn of [0, 0.9, -1.8]) {
     hand.rotation.z = turn;
     hand.updateMatrixWorld(true);
     bendWrist(hand, elbow);
     // The way the sleeve goes off, put back into the world.
-    const way = arm
+    const way = wrist.arm
       .clone()
-      .applyQuaternion(bend)
+      .applyQuaternion(wrist.bend)
       .applyQuaternion(hand.quaternion);
     const wanted = elbow.clone().sub(hand.position).normalize();
     assert.ok(way.distanceTo(wanted) < 1e-6, `at ${turn}`);
   }
+});
+
+test("nothing that a car file says about itself is taken for the game's own notes", () => {
+  const { model, hand, glove, elbow } = armed();
+  const junk = { bend: "yes", arm: 7, bumps: { image: 1 }, coat: "thick" };
+  // This is where a file's own notes end up.
+  glove.material.userData = { ...junk };
+  model.userData = { isFinished: true, ...junk };
+  bendWrist(hand, elbow);
+  for (const isPlain of [true, false]) simplify(glove.material, isPlain);
+  assert.equal(glove.material.normalMap, null);
+  const lacquer = new MeshPhysicalMaterial({ clearcoat: 0.7 });
+  lacquer.userData = { ...junk };
+  simplify(lacquer, true);
+  assert.equal(lacquer.clearcoat, 0);
+  simplify(lacquer, false);
+  assert.equal(lacquer.clearcoat, 0.7);
+  finish(model);
+  assert.ok(wrists.get(glove.material), "it still gets its real materials");
 });
 
 test("the graphics step down on a slow computer, and not for a hidden tab", () => {
