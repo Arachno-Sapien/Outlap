@@ -15,7 +15,7 @@ import {
   Vector3,
 } from "three";
 import { fitModel, readModel } from "../src/car.ts";
-import { detailsIn, sizedLike } from "../src/car-store.ts";
+import { detailsIn, resized, sizedLike } from "../src/car-store.ts";
 import { findWheels, type Wheels, wheelsAt } from "../src/find-wheels.ts";
 import {
   buildCar,
@@ -35,7 +35,7 @@ import {
   turnShapes,
 } from "../src/shapes.ts";
 import { checkSpec } from "../src/wasm/outlap_wasm.js";
-import { spec } from "./drive.ts";
+import { KARTS, spec } from "./drive.ts";
 
 const near = (actual: number, wanted: number, within: number, what = "") =>
   assert.ok(
@@ -234,6 +234,23 @@ test("the finished car has its wheels where the physics has them", () => {
     .setFromObject(car.getObjectByName("Body") as Object3D)
     .getSize(new Vector3());
   near(size.y, 1.015, 0.02, "height");
+});
+
+test("a kart of any likely size and weight is let in", () => {
+  for (const { chassis, ...kart } of KARTS) {
+    for (const [mass, wheelbase] of [
+      [75, 0.9],
+      [155, 1.05],
+      [200, 1.4],
+      [250, 1.25],
+    ] as const) {
+      const size = { mass, wheelbase, track_front: 1.1, track_rear: 1.1 };
+      const mine = { ...kart, chassis: resized(chassis, size) };
+      assert.equal(checkSpec(JSON.stringify(mine)), undefined, `${mass} kg`);
+    }
+    // The size it already is leaves it as hard to turn as it was.
+    assert.deepEqual(resized(chassis, chassis), chassis);
+  }
 });
 
 test("a heavy model is thinned out without losing its shape", async () => {

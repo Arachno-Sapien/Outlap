@@ -31,6 +31,21 @@ export const isOwnCar = (
 };
 export const LONGEST_NAME = 40;
 
+/** The usual chassis at another size and weight. */
+export function resized(
+  usual: CarSpec["chassis"],
+  size: Pick<
+    CarSpec["chassis"],
+    "mass" | "wheelbase" | "track_front" | "track_rear"
+  >,
+): CarSpec["chassis"] {
+  const { mass, wheelbase, yaw_inertia } = usual;
+  if (yaw_inertia === undefined) return { ...usual, ...size };
+  // How hard it is to turn goes with the weight and the square of the length.
+  const grown = (size.mass / mass) * (size.wheelbase / wheelbase) ** 2;
+  return { ...usual, ...size, yaw_inertia: yaw_inertia * grown };
+}
+
 /** The usual car, with the size and weight of this one. */
 export function sizedLike(usual: CarSpec, { name, made }: OwnCar): CarSpec {
   const { mass, wheelbase, track_front, track_rear } = made.chassis;
@@ -39,7 +54,12 @@ export function sizedLike(usual: CarSpec, { name, made }: OwnCar): CarSpec {
   return {
     ...usual,
     name: `${name} (${kind})`,
-    chassis: { ...usual.chassis, mass, wheelbase, track_front, track_rear },
+    chassis: resized(usual.chassis, {
+      mass,
+      wheelbase,
+      track_front,
+      track_rear,
+    }),
     tyres: { ...usual.tyres, radius, width },
   };
 }

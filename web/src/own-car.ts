@@ -13,7 +13,7 @@ import {
 } from "three";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { fitModel, readModel, WHEELS } from "./car.ts";
-import type { OwnCar } from "./car-store.ts";
+import { type OwnCar, resized } from "./car-store.ts";
 import type { Axle, Wheels } from "./find-wheels.ts";
 import { type Patch, pick } from "./shapes.ts";
 import type { CarSpec } from "./spec.ts";
@@ -226,13 +226,12 @@ export function specFor(
   return {
     ...usual,
     name,
-    chassis: {
-      ...usual.chassis,
+    chassis: resized(usual.chassis, {
       mass,
       wheelbase,
       track_front: metres(front.left - front.right),
       track_rear: metres(rear.left - rear.right),
-    },
+    }),
     tyres: {
       ...usual.tyres,
       // The physics has one size for all four.

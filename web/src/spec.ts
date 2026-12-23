@@ -12,6 +12,8 @@ export interface CarSpec {
     track_rear: number;
     cg_height: number;
     front_weight: number;
+    /** Estimated by the physics where it is left out. */
+    yaw_inertia?: number;
   };
   tyres: { radius: number; width: number };
   steering: { max_angle: number };
