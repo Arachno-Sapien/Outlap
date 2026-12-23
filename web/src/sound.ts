@@ -435,8 +435,8 @@ export class Sound {
       })),
     );
     shaper.connect(thin).connect(bright).connect(out);
-    const chirp = this.#tone("square", 0, out);
-    const chirpTop = this.#tone("sine", 0, out);
+    // A plain tone. Anything with overtones is heard as two notes at once.
+    const chirp = this.#tone("sine", 0, out);
 
     const draught = this.#filter("bandpass", 600, 0.9);
     const rush = this.#hissThrough(draught);
@@ -462,21 +462,18 @@ export class Sound {
           for (const { source, level, waves, usual } of tones) {
             follow(source.frequency, Math.max(turns * waves, 1));
             const share = index < count ? 1 / count ** 0.5 : 0;
-            follow(level.gain, usual * share);
+            // The whine takes over from the chirp, so there is one high note.
+            const isWhine = waves > 20;
+            const early = isWhine ? clamp((turns - 24) / 24) : 1;
+            follow(level.gain, usual * share * early);
           }
         });
         follow(bright.frequency, 700 + turns * 26 * (0.5 + load));
         // The switching climbs in steps, and is lost in the buzz further up.
         const step = Math.min(Math.floor(turns / 9), 4);
         const fading = clamp(1.5 - turns / 32) * clamp(turns / 0.6);
-        follow(chirp.source.frequency, 330 + 140 * step + 5 * turns, 0.012);
-        follow(
-          chirpTop.source.frequency,
-          1320 + 560 * step + 20 * turns,
-          0.012,
-        );
-        follow(chirp.level.gain, 0.1 * load * fading);
-        follow(chirpTop.level.gain, 0.16 * load * fading);
+        follow(chirp.source.frequency, 420 + 130 * step + 5 * turns, 0.02);
+        follow(chirp.level.gain, 0.15 * load * fading);
         // The fans follow the work done, slowly.
         const spin = load * clamp(turns / 12);
         follow(fans.gain, 0.05 * clamp(turns / 3) + 0.5 * spin, SPOOL);
