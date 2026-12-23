@@ -44,11 +44,13 @@ Open http://localhost:5173. The first start takes longer because it compiles the
 | Steer | Left and Right, or A and D | Left stick | Left and right, on the right |
 | Gear up, gear down | E, Q | Right bumper, left bumper | G+, G− |
 | Reset the car | R | Y (the top button) | R |
-| Driver's view | C | | "Driver's view" at the top |
+| Driver's view | C | X | "Driver's view" at the top |
 | Hide the menus | H | | "Hide all" at the top |
 | Sound off and on | M | | |
 
 The default car is electric and has one gear. Pick an engine on the Car page to use the gearbox.
+
+**Change them:** press "Change controls" under Controls in a race. Every key and gamepad button can be moved, and on a touch screen you can swap the sides or make the buttons bigger. What you choose stays in your browser.
 
 On a touch screen the buttons come up by themselves, and "Buttons" at the top turns them off for a gamepad. A thumb can slide from one to the next. Tap anywhere else to bring the menus back.
 
@@ -64,9 +66,17 @@ In a race, menus make way once you set off, and come back when you stop or move 
 
 ### The driver's view
 
-![The view from the seat of a red race car in a left turn. Red gloves hold the steering wheel with the right hand high, the front tyres point left, and yellow springs lie across the nose.](docs/driver-view.jpg)
+![The view from the seat of a red race car. Red gloves hold a steering wheel like those in single-seaters, with coloured buttons and dials round a screen that shows the speed, the gear, the lap time and four tyres. Yellow springs lie across the nose.](docs/driver-view.jpg)
 
-The steering wheel turns with the front wheels, and the driver's arms go with it. In your own car the game works out where the driver sits and adds a plain steering wheel. If the model has one of its own, that stays still, because the game can't tell it from the rest.
+The steering wheel turns with the front wheels, and the driver's arms go with it. Its screen is live:
+
+- **Along the top:** shift lights that fill up as the revs rise, then this lap's time and the last one.
+- **In the middle:** speed, revs and gear, and a block for each tyre. Grey is resting, green is working, yellow is close to the limit and red is sliding.
+- **Along the bottom:** the brake to the left and the throttle to the right.
+
+The buttons and dials are only for show. The wheel is our own design, made in [steering-wheel.ts](web/tools/steering-wheel.ts).
+
+In your own car the game works out where the driver sits and puts the same wheel in. If the model has one of its own, that stays still, because the game can't tell it from the rest.
 
 ## Sound
 
