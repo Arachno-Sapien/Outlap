@@ -1,7 +1,9 @@
 import { BestTimes } from "./best-times.ts";
+import { Bindings } from "./bindings.ts";
 import { mountBodies } from "./bodies.ts";
 import { loadModel } from "./car.ts";
 import { CarStore } from "./car-store.ts";
+import { explainControls, mountControlsPage } from "./controls-page.ts";
 import { engineIn, motorIn } from "./engines.ts";
 import { Game } from "./game.ts";
 import { mountGarage } from "./garage.ts";
@@ -68,9 +70,15 @@ try {
 
   const wheelDialog = find<HTMLDialogElement>("wheel");
   const designer = find<HTMLDialogElement>("designer");
+  const controlsDialog = find<HTMLDialogElement>("change-controls");
+  const bindings = new Bindings(store);
 
   const isBusy = () =>
-    dialog.open || wheelDialog.open || designer.open || bodies.isFitting;
+    dialog.open ||
+    wheelDialog.open ||
+    designer.open ||
+    controlsDialog.open ||
+    bodies.isFitting;
 
   const showroom = mountShowroom(scene, find("view"));
   const bodies = await mountBodies({
@@ -154,7 +162,11 @@ try {
   const [timer, dash, telemetry] = [make("div"), make("div"), make("div")];
   const map = new Minimap();
   const help = make("div");
-  help.append(find<HTMLTemplateElement>("controls").content.cloneNode(true));
+  const keys = make("dl");
+  help.append(keys);
+  const explain = () => explainControls(keys, bindings);
+  bindings.onChange = explain;
+  explain();
 
   let driven = setups.current;
   const drive = (spec: CarSpec, hasNewBody = false) => {
@@ -194,11 +206,13 @@ try {
         showroom.draw(seconds);
         return true;
       },
+      onView: () => seat.toggle(),
       onFrame: (speed, seconds) => {
         panels.update(speed, seconds);
         pace.see(seconds);
       },
     },
+    bindings,
     () => pages.open !== "race" || isBusy(),
   );
 
@@ -266,6 +280,10 @@ try {
     make(
       "div",
       { className: "choices" },
+      action("Change controls", () => {
+        game.letGo();
+        controlsPage.open();
+      }),
       action("Steering wheel", () => {
         game.letGo();
         wheelSetup.open();
@@ -311,9 +329,11 @@ try {
       const down = isTall ? (isQuiet ? 0.13 : 0.45) : 0;
       panels.place("dash", 0, down);
       panels.place("map", 1, down);
+      panels.place("controls", 0.5, 0.3);
     } else {
       panels.place("dash", isInside ? 1 : 0.5, isInside ? 0 : 1);
       panels.place("map", isWide ? 0 : 1, isWide ? 1 : 0.4);
+      panels.place("controls", 1, 1);
     }
   };
   addEventListener("resize", arrange);
@@ -325,15 +345,17 @@ try {
     store,
     key: "outlap.driver-view",
     text: "Driver's view",
-    title: "C",
+    title: "See the race from the driver's seat",
     usual: false,
     onChange: (isOn) => {
       isInside = isOn;
       scene.view = isOn ? "driver" : "chase";
+      document.body.classList.toggle("inside", isOn);
       arrange();
     },
   });
   panels.addButton(seat.element);
+  const touchChoices: HTMLElement[] = [];
   // Without a touch screen nobody could press two of them at once.
   if (matchMedia("(any-pointer: coarse)").matches) {
     const buttons = mountSwitch({
@@ -351,14 +373,29 @@ try {
       },
     });
     panels.addButton(buttons.element);
+    for (const [key, text, title, className] of [
+      ["swapped", "Swap sides", "Pedals on the right", "swapped"],
+      ["big", "Bigger buttons", "For big hands and big screens", "big"],
+    ] as const) {
+      const choice = mountSwitch({
+        store,
+        key: `outlap.touch-${key}`,
+        text,
+        title,
+        usual: false,
+        onChange: (isOn) => find("touch").classList.toggle(className, isOn),
+      });
+      touchChoices.push(choice.element);
+    }
   }
   addEventListener("keydown", (event) => {
     const isTyping = event.target instanceof HTMLInputElement;
     if (event.repeat || isTyping || isBusy()) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === "KeyH" && pages.open === "race") panels.toggleAll();
-    if (event.code === "KeyC" && pages.open === "race") seat.toggle();
-    if (event.code === "KeyM") sound.toggle();
+    const wanted = bindings.actionOf(event.code);
+    if (wanted === "menus" && pages.open === "race") panels.toggleAll();
+    if (wanted === "view" && pages.open === "race") seat.toggle();
+    if (wanted === "sound") sound.toggle();
   });
 
   const wheel = loadWheel(store);
@@ -366,6 +403,11 @@ try {
   const wheelSetup = mountWheelSetup(wheelDialog, wheel, (setup) => {
     game.setWheel(setup);
     return saveWheel(store, setup);
+  });
+  const controlsPage = mountControlsPage(controlsDialog, {
+    bindings,
+    touch: touchChoices,
+    onWheel: () => wheelSetup.open(),
   });
   find("leave-settings").addEventListener("submit", (event) => {
     if (!settings.isReady()) event.preventDefault();

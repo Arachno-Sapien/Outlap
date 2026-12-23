@@ -153,7 +153,6 @@ export class Panels {
     this.#hide = make("button", {
       type: "button",
       textContent: "Hide all",
-      title: "H",
     });
     this.#hide.addEventListener("click", () => this.toggleAll());
     bar.append(this.#hide);

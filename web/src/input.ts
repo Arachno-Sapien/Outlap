@@ -1,32 +1,26 @@
+import type { Action, Bindings } from "./bindings.ts";
 import type { Demand } from "./controls.ts";
 import {
-  type ButtonAction,
   connectedDevices,
   demandFromWheel,
   pressedOnWheel,
   type WheelSetup,
 } from "./wheel.ts";
 
-const KEYS = {
-  throttle: ["ArrowUp", "KeyW"],
-  brake: ["ArrowDown", "KeyS"],
-  left: ["ArrowLeft", "KeyA"],
-  right: ["ArrowRight", "KeyD"],
-};
-const DRIVING_KEYS = new Set(Object.values(KEYS).flat());
+const DRIVING: ReadonlySet<Action> = new Set([
+  ...(["throttle", "brake", "left", "right"] as const),
+]);
 
-/** Button numbers in the browser's standard gamepad layout. */
-const PAD = { brake: 6, throttle: 7, gearDown: 4, gearUp: 5, reset: 3 };
 /** Worn sticks rest a little off centre. */
 const DEAD_ZONE = 0.08;
 
-export function demandFromKeys(held: ReadonlySet<string>): Demand {
-  const pressed = (codes: string[]) =>
-    codes.some((code) => held.has(code)) ? 1 : 0;
+/** What keys and buttons on the screen ask for, which are held or not. */
+export function demandFromKeys(held: ReadonlySet<Action>): Demand {
+  const pressed = (action: Action) => (held.has(action) ? 1 : 0);
   return {
-    throttle: pressed(KEYS.throttle),
-    brake: pressed(KEYS.brake),
-    steer: pressed(KEYS.left) - pressed(KEYS.right),
+    throttle: pressed("throttle"),
+    brake: pressed("brake"),
+    steer: pressed("left") - pressed("right"),
     keyboard: true,
   };
 }
@@ -36,12 +30,17 @@ interface Pad {
   buttons: readonly { value: number }[];
 }
 
-export function demandFromPad({ axes, buttons }: Pad): Demand {
+export function demandFromPad(
+  { axes, buttons }: Pad,
+  bindings: Pick<Bindings, "buttonFor">,
+): Demand {
+  const pressed = (action: Action) =>
+    buttons[bindings.buttonFor(action) ?? -1]?.value ?? 0;
   const stick = axes[0] ?? 0;
   const pushed = Math.max(0, Math.abs(stick) - DEAD_ZONE) / (1 - DEAD_ZONE);
   return {
-    throttle: buttons[PAD.throttle]?.value ?? 0,
-    brake: buttons[PAD.brake]?.value ?? 0,
+    throttle: pressed("throttle"),
+    brake: pressed("brake"),
     // Sticks count right as positive, the physics left. The curve makes small
     // corrections easier.
     steer: pushed === 0 ? 0 : -Math.sign(stick) * pushed ** 1.5,
@@ -53,6 +52,8 @@ interface Actions {
   reset(): void;
   /** Changes gear by one, up or down. */
   shift(by: 1 | -1): void;
+  /** Goes to the driver's view, or back. */
+  view(): void;
 }
 
 /** Listens to the keyboard and polls the wheel or gamepad. */
@@ -61,13 +62,15 @@ export class Input {
   wheel: WheelSetup | undefined;
   readonly #held = new Set<string>();
   /** Keys held with a finger on the screen. */
-  readonly touched = new Set<string>();
+  readonly touched = new Set<Action>();
   readonly #actions: Actions;
-  #buttonsHeld = new Set<ButtonAction>();
+  readonly #bindings: Bindings;
+  #buttonsHeld = new Set<Action>();
 
   /** `isPaused` stops the keys driving while the player types in settings. */
-  constructor(actions: Actions, isPaused: () => boolean) {
+  constructor(actions: Actions, bindings: Bindings, isPaused: () => boolean) {
     this.#actions = actions;
+    this.#bindings = bindings;
     addEventListener("keydown", (event) => {
       if (isPaused() || event.ctrlKey || event.metaKey || event.altKey) return;
       // Sliders and lists need the arrow keys for themselves.
@@ -77,14 +80,16 @@ export class Input {
       ) {
         return;
       }
-      if (DRIVING_KEYS.has(event.code)) {
+      const action = bindings.actionOf(event.code);
+      if (!action) return;
+      if (DRIVING.has(action)) {
         this.#held.add(event.code);
         // Otherwise the arrow keys would also scroll the panel.
         event.preventDefault();
       } else if (!event.repeat) {
-        if (event.code === "KeyR") actions.reset();
-        if (event.code === "KeyE") actions.shift(1);
-        if (event.code === "KeyQ") actions.shift(-1);
+        if (action === "reset") actions.reset();
+        if (action === "gearUp") actions.shift(1);
+        if (action === "gearDown") actions.shift(-1);
       }
     });
     addEventListener("keyup", (event) => this.#held.delete(event.code));
@@ -108,24 +113,30 @@ export class Input {
       wheel
         ? pressedOnWheel(wheel, devices)
         : new Set(
-            (["reset", "gearUp", "gearDown"] as const).filter(
-              (action) => pad?.buttons[PAD[action]]?.pressed,
+            (["reset", "gearUp", "gearDown", "view"] as const).filter(
+              (action) =>
+                pad?.buttons[this.#bindings.buttonFor(action) ?? -1]?.pressed,
             ),
           ),
     );
-    const held = new Set([...this.#held, ...this.touched]);
+    const held = new Set(this.touched);
+    for (const code of this.#held) {
+      const action = this.#bindings.actionOf(code);
+      if (action) held.add(action);
+    }
     if (held.size > 0) return demandFromKeys(held);
     if (wheel) return demandFromWheel(wheel, devices);
-    return pad ? demandFromPad(pad) : demandFromKeys(held);
+    return pad ? demandFromPad(pad, this.#bindings) : demandFromKeys(held);
   }
 
   /** Acts on buttons that have gone down since the last frame. */
-  #press(held: Set<ButtonAction>) {
-    const isNew = (action: ButtonAction) =>
+  #press(held: Set<Action>) {
+    const isNew = (action: Action) =>
       held.has(action) && !this.#buttonsHeld.has(action);
     if (isNew("reset")) this.#actions.reset();
     if (isNew("gearUp")) this.#actions.shift(1);
     if (isNew("gearDown")) this.#actions.shift(-1);
+    if (isNew("view")) this.#actions.view();
     this.#buttonsHeld = held;
   }
 }

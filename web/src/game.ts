@@ -1,4 +1,5 @@
 // Runs the physics in fixed steps and draws in between them.
+import type { Action, Bindings } from "./bindings.ts";
 import { type CarState, readState } from "./car-state.ts";
 import { type Controls, Hands } from "./controls.ts";
 import { FixedSteps, STEPS_PER_SECOND } from "./fixed-steps.ts";
@@ -10,6 +11,7 @@ import type { RunPanel } from "./run-panel.ts";
 import type { Pose, TrackScene } from "./scene.ts";
 import { knockOf, levelsOf, type mountSound, voiceOf } from "./sound.ts";
 import type { CarSpec } from "./spec.ts";
+import type { Readout } from "./steering-wheel.ts";
 import { fenced, type Track } from "./track.ts";
 import { peakSlip, Sim } from "./wasm/outlap_wasm.js";
 import type { WheelSetup } from "./wheel.ts";
@@ -43,6 +45,8 @@ export interface Shown {
    * there is nothing to show.
    */
   onShow(seconds: number): boolean;
+  /** Called when a gamepad asks for the driver's view, or to leave it. */
+  onView(): void;
 }
 
 export class Game {
@@ -59,12 +63,15 @@ export class Game {
   #before: Moment;
   #now: Moment;
   #lastFrame = 0;
+  /** Time of the lap before this one, s, if it counted. */
+  #lastLap: number | undefined;
 
   constructor(
     spec: CarSpec,
     track: Track,
     scene: TrackScene,
     shown: Shown,
+    bindings: Bindings,
     isPaused: () => boolean,
   ) {
     this.#scene = scene;
@@ -74,7 +81,9 @@ export class Game {
       {
         reset: () => this.reset(),
         shift: (by) => this.shift(by),
+        view: () => shown.onView(),
       },
+      bindings,
       isPaused,
     );
     this.#spec = spec;
@@ -117,6 +126,7 @@ export class Game {
     this.#gear = 1;
     this.#now = this.#before = this.#standing();
     this.#run = new Run(track, boxOf(this.#spec));
+    this.#lastLap = undefined;
     this.#putUpWalls();
     this.#shown.run.start(this.#run, this.#spec.name);
     this.#scene.standCones();
@@ -129,8 +139,8 @@ export class Game {
     this.#gear = Math.min(Math.max(this.#gear + by, 1), gears);
   }
 
-  /** Keys held with a finger on the screen, for the page to fill in. */
-  get touched(): Set<string> {
+  /** What is held with a finger on the screen, for the page to fill in. */
+  get touched(): Set<Action> {
     return this.#input.touched;
   }
 
@@ -148,6 +158,7 @@ export class Game {
     const lap = this.#run;
     // Takes in the time before moving on.
     this.#shown.run.show();
+    this.#lastLap = lap.result;
     this.#run = lap.nextLap();
     this.#shown.run.start(this.#run, this.#spec.name, lap);
   }
@@ -219,13 +230,33 @@ export class Game {
       this.#shown.run.show();
       this.#shown.map.show(state);
       const grass = this.#run.wheelsOnGrass;
-      this.#shown.sound.play(
-        levelsOf(state, controls, this.#spec, peakSlip(), grass),
-        voiceOf(this.#spec),
-      );
+      const levels = levelsOf(state, controls, this.#spec, peakSlip(), grass);
+      this.#shown.sound.play(levels, voiceOf(this.#spec));
+      this.#scene.readOut(this.#readout(levels.turns), seconds);
       this.#shown.onFrame(state.speed, seconds);
     }
     requestAnimationFrame((time) => this.#frame(time));
+  }
+
+  /** What the screen on the steering wheel shows, at `turns` a second. */
+  #readout(turns: number): Readout {
+    const { state, controls } = this.#now;
+    const curve = this.#spec.powertrain.torque_curve ?? [];
+    const fastest = (curve.at(-1)?.[0] ?? 1000) / (2 * Math.PI);
+    return {
+      gear: state.gear,
+      speed: state.speed,
+      rpm: turns * 60,
+      revs: turns / fastest,
+      clock: this.#run.clock,
+      last: this.#lastLap,
+      throttle: controls.throttle,
+      brake: controls.brake,
+      tyres: state.wheels.map(
+        ({ slipRatio, slipAngle }) =>
+          Math.hypot(slipRatio, Math.tan(slipAngle)) / peakSlip(),
+      ),
+    };
   }
 
   /** The car between the last two steps, so motion is smooth on any screen. */

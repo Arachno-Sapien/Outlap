@@ -1,13 +1,14 @@
 // Buttons on the screen, for phones and tablets.
+import type { Action } from "./bindings.ts";
 import { make } from "./make.ts";
 
 /** Which button each finger is on. A finger can slide from one to another. */
 export class Fingers {
-  readonly #on = new Map<number, string>();
-  readonly #held: Set<string>;
+  readonly #on = new Map<number, Action>();
+  readonly #held: Set<Action>;
 
   /** Keeps `held` up to date with the keys that are pressed. */
-  constructor(held: Set<string>) {
+  constructor(held: Set<Action>) {
     this.#held = held;
   }
 
@@ -15,7 +16,7 @@ export class Fingers {
    * A finger is here now. Between the buttons it still presses the last one,
    * because thumbs wander when nobody is looking at them.
    */
-  put(finger: number, key: string | undefined) {
+  put(finger: number, key: Action | undefined) {
     if (key !== undefined) this.#on.set(finger, key);
     this.#update();
   }
@@ -36,8 +37,8 @@ export class Fingers {
 }
 
 interface Options {
-  /** The keys held on the screen, for the game to read. */
-  held: Set<string>;
+  /** What is held on the screen, for the game to read. */
+  held: Set<Action>;
   reset(): void;
   /** Changes gear by one, up or down. */
   shift(by: 1 | -1): void;
@@ -56,7 +57,7 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
     else element.innerHTML = ARROW;
     return element;
   };
-  const drive = (key: string, className: string, label: string) => {
+  const drive = (key: Action, className: string, label: string) => {
     const element = button(className, label);
     element.dataset.key = key;
     return element;
@@ -67,10 +68,10 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
     return element;
   };
   const keys = [
-    drive("ArrowUp", "up", "Accelerate"),
-    drive("ArrowDown", "down", "Brake"),
-    drive("ArrowLeft", "left", "Steer left"),
-    drive("ArrowRight", "right", "Steer right"),
+    drive("throttle", "up", "Accelerate"),
+    drive("brake", "down", "Brake"),
+    drive("left", "left", "Steer left"),
+    drive("right", "right", "Steer right"),
   ] as const;
   const [up, down, left, right] = keys;
   root.append(
@@ -97,13 +98,15 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
 
   const show = () => {
     for (const key of keys) {
-      key.classList.toggle("held", held.has(key.dataset.key ?? ""));
+      key.classList.toggle("held", held.has(key.dataset.key as Action));
     }
   };
   const keyAt = ({ clientX, clientY }: PointerEvent) =>
     document
       .elementFromPoint(clientX, clientY)
-      ?.closest<HTMLElement>("#touch [data-key]")?.dataset.key;
+      ?.closest<HTMLElement>("#touch [data-key]")?.dataset.key as
+      | Action
+      | undefined;
   root.addEventListener("pointerdown", (event) => {
     // Or the button would take the keyboard's place, and text get selected.
     event.preventDefault();
