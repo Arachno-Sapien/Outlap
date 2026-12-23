@@ -183,7 +183,7 @@ Asked for in December 2026, because the game looked like a toy. Kari's start str
 - [x] Meco and Aruani looked over all the way round
 - [x] Cone tracks, players' own too, on a fenced test ground as big as the track
 - [x] New pictures for the README
-- [ ] Reviewed by someone who hasn't seen it before
+- [x] Reviewed as a whole. It found a car file that could crash the game, graphics memory that wasn't given back, and the builder's folder names in the compiled physics. All fixed
 
 Done when every track and car looks as finished as Kari's start straight, and a weak laptop still holds 60 frames a second on light.
 

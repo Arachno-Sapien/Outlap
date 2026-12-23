@@ -378,6 +378,7 @@ function roofOf({ size, roof }: Circuit["buildings"][number]): Mesh[] {
     const shape = new BufferGeometry();
     const at = side * (length / 2 - 0.15);
     const corners = [
+      // The other way round at the other end, so that both face outwards.
       [at, (-side * width) / 2, low],
       [at, (side * width) / 2, low],
       [at, 0, height - 0.12],

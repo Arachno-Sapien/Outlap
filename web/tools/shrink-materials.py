@@ -8,9 +8,11 @@ so this only has to be run again to change something.
 Everything is from Poly Haven (https://polyhaven.com), which gives its work away
 under CC0. The originals are the 4K HDR of the sky and the 1K JPGs of the rest:
 
-    kloofendal_48d_partly_cloudy_puresky   by Greg Zaal and Jarod Guest
-    asphalt_track, dry_ground_rocks, sparse_grass, concrete_wall_008,
-    box_profile_metal_sheet
+    kloofendal_48d_partly_cloudy_puresky   Greg Zaal and Jarod Guest
+    asphalt_track                          Dimitrios Savva
+    dry_ground_rocks                       Rob Tuytel
+    sparse_grass, box_profile_metal_sheet  Amal Kumar
+    concrete_wall_008                      Dario Barresi and Charlotte Baglioni
 """
 
 import sys

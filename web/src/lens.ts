@@ -173,6 +173,16 @@ export class Lens {
     });
   }
 
+  /** Gives back the graphics memory, which is a lot for a large window. */
+  dispose() {
+    for (const target of [this.#picture, this.#shade, this.#glare]) {
+      target.dispose();
+    }
+    for (const pass of [this.#shading, this.#glaring, this.#finishing]) {
+      pass.dispose();
+    }
+  }
+
   /** The camera has jumped, so the next picture has nothing to blur from. */
   cut() {
     this.#isFirst = true;

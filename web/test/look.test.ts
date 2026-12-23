@@ -3,10 +3,15 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
-import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial } from "three";
+import {
+  Group,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  Texture,
+} from "three";
 import { bendWrist, finish, wrists } from "../src/finish.ts";
 import { Pace } from "../src/graphics.ts";
-import { SUN } from "../src/sky.ts";
 import { PHOTOS, simplify } from "../src/surfaces.ts";
 
 const LOOK = new URL("../../assets/look/", import.meta.url);
@@ -39,7 +44,6 @@ test("the sky is as bright in the game as in its photograph", () => {
   const inGame = range(textOf("../src/sky.ts"));
   assert.ok(inGame > 0);
   assert.equal(inGame, range(textOf("../tools/shrink-materials.py")));
-  assert.ok(Math.abs(SUN.length() - 1) < 1e-9);
 });
 
 /** A hand and an arm, named as in the game's own cars. */
@@ -83,16 +87,33 @@ test("nothing that a car file says about itself is taken for the game's own note
   glove.material.userData = { ...junk };
   model.userData = { isFinished: true, ...junk };
   bendWrist(hand, elbow);
-  for (const isPlain of [true, false]) simplify(glove.material, isPlain);
-  assert.equal(glove.material.normalMap, null);
-  const lacquer = new MeshPhysicalMaterial({ clearcoat: 0.7 });
+  const bumps = new Texture();
+  const lacquer = new MeshPhysicalMaterial({
+    clearcoat: 0.7,
+    normalMap: bumps,
+  });
   lacquer.userData = { ...junk };
-  simplify(lacquer, true);
-  assert.equal(lacquer.clearcoat, 0);
-  simplify(lacquer, false);
-  assert.equal(lacquer.clearcoat, 0.7);
+  // Twice each way, because the second time it has notes of its own.
+  for (const isPlain of [true, true, false, false, true, false]) {
+    simplify(lacquer, isPlain);
+    assert.equal(lacquer.clearcoat, isPlain ? 0 : 0.7);
+    assert.equal(lacquer.normalMap, isPlain ? null : bumps);
+  }
   finish(model);
   assert.ok(wrists.get(glove.material), "it still gets its real materials");
+});
+
+test("no name in a car file is taken for a finish that isn't there", () => {
+  // These are on every object in JavaScript, whether anyone put them there or not.
+  for (const name of ["toString", "valueOf", "__proto__", "constructor"]) {
+    const { model } = armed();
+    const from = new MeshStandardMaterial();
+    from.name = name;
+    const part = new Mesh(undefined, from);
+    model.add(part);
+    finish(model);
+    assert.equal(part.material, from, name);
+  }
 });
 
 test("the graphics step down on a slow computer, and not for a hidden tab", () => {

@@ -62,7 +62,7 @@ For a steering wheel, press "Steering wheel" under Controls and move each contro
 
 The game goes Home, Car, Track, Race, with Back and Next on the way. The browser's own Back button works too. Your name goes next to your best times and never leaves your browser. Drag the car to turn it round.
 
-In a race, menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to full, medium or light. The game tests the graphics chip to choose one, and goes down a step by itself if it runs below 40 frames a second. Full adds what a camera and an eye would: shade in the corners, glare, and blur from speed. If your system is set to reduce motion, the picture doesn't shake or blur.
+In a race, menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to full, medium or light. The game tests the graphics chip to choose one, and goes down a step by itself if it runs below 40 frames a second. It leaves a setting that you have chosen yourself alone. Full adds what a camera and an eye would: shade in the corners, glare, and blur from speed. If your system is set to reduce motion, the picture doesn't shake or blur.
 
 ### The driver's view
 

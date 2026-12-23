@@ -140,7 +140,7 @@ export class TrackScene {
   /** Stands in for the light of the photographed sky, which costs a lot. */
   readonly #skylight = new HemisphereLight(...SKYLIGHT);
   #shine: Texture | undefined;
-  /** The camera effects, once they are first wanted. */
+  /** The camera effects, while they are wanted. */
   #lens: Lens | undefined;
   readonly #hills = makeHills();
   #surroundings = new Group();
@@ -295,6 +295,10 @@ export class TrackScene {
     shadow.map?.dispose();
     shadow.map = null;
     if (graphics === "full") this.#lens ??= new Lens(this.#renderer);
+    else {
+      this.#lens?.dispose();
+      this.#lens = undefined;
+    }
     if (graphics === "light") this.#camera.layers.disable(GRASS);
     else this.#camera.layers.enable(GRASS);
     this.#skylight.visible = graphics === "light";
@@ -440,6 +444,8 @@ export class TrackScene {
    * share of the screen so that a menu has room.
    */
   drawShowroom(turn: number, seconds: number, aside: { x: number; y: number }) {
+    // What was in the air when the player left the race would hang there.
+    this.#smoke.points.visible = false;
     const { car, body, wheels } = this.#parts;
     car.position.set(0, 0, 0);
     car.rotation.z = 0;
@@ -564,6 +570,7 @@ export class TrackScene {
       );
       this.#smoke.puff(at, way, isOnGrass ? 1 : 0, 0.16 + 0.4 * strength);
     });
+    this.#smoke.points.visible = true;
     this.#smoke.move(seconds, this.#renderer.domElement.height);
   }
 

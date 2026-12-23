@@ -230,6 +230,10 @@ export const wrists = new WeakMap<
 >();
 const finished = new WeakSet<Object3D>();
 
+/** The name comes out of a file, so it could be one that every object has. */
+const finishFor = (name: string) =>
+  Object.hasOwn(FINISHES, name) ? FINISHES[name] : undefined;
+
 /** Cloth in the car's own colours, on a wrist that `bendWrist` can bend. */
 function glove(from: MeshStandardMaterial, hand: Object3D, elbow: Object3D) {
   const cloth = from.clone();
@@ -273,7 +277,7 @@ export function finish(model: Object3D) {
       done.get(name) ??
       (elbow && part.parent
         ? glove(from, part.parent, elbow)
-        : FINISHES[from.name]?.(from, part));
+        : finishFor(from.name)?.(from, part));
     if (!made) return;
     made.name = from.name;
     done.set(name, made);
