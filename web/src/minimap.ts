@@ -2,7 +2,6 @@
 import type { CarState } from "./car-state.ts";
 import type { Point, Track } from "./track.ts";
 
-const SIZE = { width: 220, height: 150 };
 const MARGIN = 12;
 
 export class Minimap {
@@ -15,13 +14,16 @@ export class Minimap {
   #place: (point: Point) => [number, number] = () => [0, 0];
   #turn = 0;
 
-  constructor() {
+  readonly #size: { width: number; height: number };
+
+  constructor(size = { width: 220, height: 150 }) {
+    this.#size = size;
     const context = this.element.getContext("2d");
     if (!context) throw new Error("no 2D canvas");
     this.#context = context;
     for (const canvas of [this.element, this.#drawn]) {
-      canvas.width = SIZE.width * this.#ratio;
-      canvas.height = SIZE.height * this.#ratio;
+      canvas.width = this.#size.width * this.#ratio;
+      canvas.height = this.#size.height * this.#ratio;
     }
     this.element.className = "minimap";
     this.element.role = "img";
@@ -41,14 +43,14 @@ export class Minimap {
     const [left, right] = [Math.min(...xs), Math.max(...xs)];
     const [low, high] = [Math.min(...ys), Math.max(...ys)];
     const scale = Math.min(
-      (SIZE.width - 2 * MARGIN) / Math.max(right - left, 1),
-      (SIZE.height - 2 * MARGIN) / Math.max(high - low, 1),
+      (this.#size.width - 2 * MARGIN) / Math.max(right - left, 1),
+      (this.#size.height - 2 * MARGIN) / Math.max(high - low, 1),
     );
     this.#place = (point) => {
       const { x, y } = turned(point);
       return [
-        (SIZE.width / 2 + (x - (left + right) / 2) * scale) * this.#ratio,
-        (SIZE.height / 2 - (y - (low + high) / 2) * scale) * this.#ratio,
+        (this.#size.width / 2 + (x - (left + right) / 2) * scale) * this.#ratio,
+        (this.#size.height / 2 - (y - (low + high) / 2) * scale) * this.#ratio,
       ];
     };
 
@@ -88,12 +90,13 @@ export class Minimap {
     context.stroke();
   }
 
-  /** Call every frame. */
-  show(car: CarState) {
+  /** Call every frame, or once without a car for just the track. */
+  show(car?: CarState) {
     const context = this.#context;
     const { width, height } = this.element;
     context.clearRect(0, 0, width, height);
     context.drawImage(this.#drawn, 0, 0);
+    if (!car) return;
     const [x, y] = this.#place(car);
     context.save();
     context.translate(x, y);

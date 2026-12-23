@@ -2,10 +2,14 @@ import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
 import { BestTimes } from "./best-times.ts";
 import { loadModel } from "./car.ts";
+import { engineIn } from "./engines.ts";
 import { Game } from "./game.ts";
+import { mountGarage } from "./garage.ts";
 import { mountGraphics, Pace } from "./graphics.ts";
+import { loadLook, saveLook } from "./look.ts";
 import { make } from "./make.ts";
 import { Minimap } from "./minimap.ts";
+import { mountPages } from "./pages.ts";
 import { Dash, Panel } from "./panel.ts";
 import { Panels } from "./panels.ts";
 import { RunPanel } from "./run-panel.ts";
@@ -13,6 +17,7 @@ import type { Store } from "./saved-list.ts";
 import { TrackScene } from "./scene.ts";
 import { mountSettings } from "./settings.ts";
 import { Setups } from "./setups.ts";
+import { mountShowroom } from "./showroom.ts";
 import { mountSound } from "./sound.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 import { mountTracks } from "./track-picker.ts";
@@ -62,16 +67,53 @@ try {
   const wheelDialog = find<HTMLDialogElement>("wheel");
   const designer = find<HTMLDialogElement>("designer");
 
+  const isBusy = () => dialog.open || wheelDialog.open || designer.open;
+
+  const look = loadLook(store);
+  scene.setLook(look);
+  const showroom = mountShowroom(scene, find("view"));
+  const pages = mountPages(find, {
+    canLeave: () => !isBusy(),
+    onOpen: (page) => {
+      if (page === "car") garage.refresh();
+      if (page === "race") game.reset();
+      else game.letGo();
+    },
+  });
+
+  const name = find<HTMLInputElement>("driver");
+  const NAME = "outlap.name";
+  try {
+    name.value = (store.getItem(NAME) ?? "").slice(0, 20);
+  } catch {
+    // Storage is blocked, so the name has to be typed again.
+  }
+  name.addEventListener("input", () => {
+    try {
+      store.setItem(NAME, name.value.trim());
+    } catch {
+      // The browser won't store it, so it lasts until the page closes.
+    }
+  });
+  name.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") pages.go("car");
+  });
+
   const panels = new Panels(find("panels"), find("bar"), store);
-  const holder = (tag: "div" | "fieldset" = "div") => make(tag);
-  const [timer, dash, telemetry] = [holder(), holder(), holder()];
-  const tracks = Object.assign(holder("fieldset"), { id: "tracks" });
-  tracks.ariaLabel = "Track";
+  const [timer, dash, telemetry] = [make("div"), make("div"), make("div")];
   const map = new Minimap();
-  const help = holder();
+  const help = make("div");
   help.append(find<HTMLTemplateElement>("controls").content.cloneNode(true));
 
   let driven = setups.current;
+  const drive = (spec: CarSpec) => {
+    // Carry on from the same place unless the car itself has changed.
+    const nameless = (car: CarSpec) => JSON.stringify({ ...car, name: "" });
+    if (nameless(spec) === nameless(driven)) return;
+    driven = spec;
+    game.setCar(spec);
+    sound.setCylinders(engineIn(spec)?.cylinders ?? 4);
+  };
   const pace = new Pace(() => graphics.use("light"));
   const sound = mountSound(store);
   const game = new Game(
@@ -81,24 +123,56 @@ try {
     {
       telemetry: new Panel(telemetry, peakSlip()),
       dash: new Dash(dash),
-      run: new RunPanel(timer, new BestTimes(store)),
+      run: new RunPanel(
+        timer,
+        new BestTimes(store),
+        () => name.value.trim() || "Driver",
+      ),
       map,
       sound,
+      onShow: (seconds) => {
+        if (pages.open === "race") return false;
+        showroom.draw(seconds);
+        return true;
+      },
       onFrame: (speed, seconds) => {
         panels.update(speed, seconds);
         pace.see(seconds);
       },
     },
-    () => dialog.open || wheelDialog.open || designer.open,
+    () => pages.open !== "race" || isBusy(),
   );
 
-  mountTracks(tracks, {
+  sound.setCylinders(engineIn(driven)?.cylinders ?? 4);
+  const garage = mountGarage(find("garage"), {
+    defaults,
+    look,
+    current: () => setups.current,
+    check,
+    onCar: (spec) => {
+      setups.setCurrent(spec);
+      drive(spec);
+    },
+    onLook: (next) => {
+      scene.setLook(next);
+      saveLook(store, next);
+    },
+    onSettings: () => {
+      // The engine may have been changed on the page since it was last open.
+      settings.discard();
+      dialog.showModal();
+    },
+  });
+  find("leave-race").addEventListener("click", () => pages.go("track"));
+
+  mountTracks(find("tracks"), {
     store,
     events: TRACKS,
     first: KARI,
     dialog: designer,
     onPick: (track) => game.setTrack(track),
     onLeave: () => game.letGo(),
+    onRace: () => pages.go("race"),
   });
 
   const action = (textContent: string, onClick: () => void) => {
@@ -131,7 +205,6 @@ try {
     x,
     y,
   });
-  panels.add("tracks", "Tracks", tracks, at(0, 0, isWide));
   panels.add("timer", "Timer", timer, at(0.5, 0, true, true));
   // On a phone it would cover the speed.
   panels.add(
@@ -145,10 +218,9 @@ try {
   panels.add("controls", "Controls", help, at(1, 1, isWide));
   addEventListener("keydown", (event) => {
     const isTyping = event.target instanceof HTMLInputElement;
-    const isBusy = dialog.open || wheelDialog.open || designer.open;
-    if (event.repeat || isTyping || isBusy) return;
+    if (event.repeat || isTyping || isBusy()) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === "KeyH") panels.toggleAll();
+    if (event.code === "KeyH" && pages.open === "race") panels.toggleAll();
     if (event.code === "KeyM") sound.toggle();
   });
 
@@ -158,25 +230,16 @@ try {
     game.setWheel(setup);
     return saveWheel(store, setup);
   });
-  find("open-settings").addEventListener("click", () => {
-    game.letGo();
-    dialog.showModal();
-  });
   find("leave-settings").addEventListener("submit", (event) => {
     if (!settings.isReady()) event.preventDefault();
   });
   dialog.addEventListener("close", () => {
     settings.discard();
-    // Carry on from the same place unless the car itself has changed.
-    const nameless = (spec: CarSpec) => JSON.stringify({ ...spec, name: "" });
-    if (nameless(setups.current) !== nameless(driven)) {
-      driven = setups.current;
-      game.setCar(driven);
-    }
+    drive(setups.current);
+    garage.refresh();
   });
+  pages.start();
   loading.remove();
-  find("top").hidden = false;
-  find("panels").hidden = false;
 } catch (error) {
   loading.textContent =
     "Outlap could not start. It needs WebGL and WebAssembly, so try a newer browser, or turn on hardware acceleration in this one.";

@@ -17,13 +17,55 @@
 
     <p id="loading">Loading the car…</p>
 
-    <header id="top" hidden>
-      <h1><img src="/brand/outlap-clean-dark.svg" alt="Outlap" height="26" /></h1>
-      <nav id="bar" aria-label="Menus">
-        <button id="open-settings" type="button">Car</button>
-      </nav>
-    </header>
-    <main id="panels" hidden></main>
+    <main id="page-home" class="page" tabindex="-1" hidden>
+      <h1><img src="/brand/outlap-road-dark.svg" alt="Outlap" height="64" /></h1>
+      <p class="lead">
+        Drive a Formula Student car round real and home-made tracks. Set it up
+        your way, and feel what each change does.
+      </p>
+      <label for="driver">Your name</label>
+      <input id="driver" maxlength="20" autocomplete="nickname" placeholder="Driver" />
+      <p class="hint">It goes next to your best times, and stays in this browser.</p>
+
+      <h2>How to play</h2>
+      <ol>
+        <li>Choose a car and set it up.</li>
+        <li>Pick a track, draw your own, or load one.</li>
+        <li>Drive with the arrow keys or WASD, a gamepad, or a steering wheel.</li>
+        <li>Press R to start again, M for sound and H to hide the menus.</li>
+      </ol>
+
+      <h2>Desktop version</h2>
+      <p class="hint">
+        Planned: a download that runs offline, with better graphics and full
+        support for sim wheels. This version plays in the browser.
+      </p>
+
+      <h2>Driving tips</h2>
+      <ul>
+        <li>Brake in a straight line, then turn.</li>
+        <li>The tyres sing just before they let go. Listen for it.</li>
+        <li>If the back slides out, let go of everything and it will catch itself.</li>
+        <li>Keep a wheel on the track, or the lap doesn't count.</li>
+      </ul>
+    </main>
+    <main id="page-car" class="page" tabindex="-1" hidden>
+      <h2>Your car</h2>
+      <div id="garage"></div>
+    </main>
+    <main id="page-track" class="page wide" tabindex="-1" hidden>
+      <h2>Your track</h2>
+      <fieldset id="tracks" aria-label="Track"></fieldset>
+    </main>
+    <main id="page-race" tabindex="-1" hidden>
+      <header id="top">
+        <h1><img src="/brand/outlap-clean-dark.svg" alt="Outlap" height="26" /></h1>
+        <nav id="bar" aria-label="Menus">
+          <button id="leave-race" type="button">Back</button>
+        </nav>
+      </header>
+      <div id="panels"></div>
+    </main>
 
     <template id="controls">
       <dl>
@@ -50,21 +92,21 @@
           The defaults are the recommended car. Change anything, then save it as
           your own setup.
         </p>
-        <form id="leave-settings" method="dialog"><button type="submit">Back to driving</button></form>
+        <form id="leave-settings" method="dialog"><button type="submit">Done</button></form>
       </header>
     </dialog>
 
     <dialog id="designer" aria-labelledby="designer-title">
       <header>
         <h2 id="designer-title">Draw a track</h2>
-        <form method="dialog"><button type="submit">Back to driving</button></form>
+        <form method="dialog"><button type="submit">Done</button></form>
       </header>
     </dialog>
 
     <dialog id="wheel" aria-labelledby="wheel-title">
       <header>
         <h2 id="wheel-title">Steering wheel</h2>
-        <form method="dialog"><button type="submit">Back to driving</button></form>
+        <form method="dialog"><button type="submit">Done</button></form>
       </header>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

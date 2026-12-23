@@ -29,6 +29,7 @@ import {
 } from "three";
 import { boxCar, type CarParts, fitModel } from "./car.ts";
 import type { CarState } from "./car-state.ts";
+import { type Look, PAINT } from "./look.ts";
 import { makeBarriers, makeCircuit, makeHills } from "./scenery.ts";
 import { HORIZON, Sky, SUN } from "./sky.ts";
 import type { CarSpec } from "./spec.ts";
@@ -236,6 +237,54 @@ export class TrackScene {
     this.#parts = this.#model ? fitModel(this.#model, spec) : boxCar(spec);
     this.#parts.car.add(makeShadow(spec));
     this.#scene.add(this.#parts.car);
+  }
+
+  /** Paints the car. A box car keeps its own colours. */
+  setLook(look: Look) {
+    this.#model?.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
+      for (const [name, material] of Object.entries(PAINT)) {
+        if (part.material.name !== material) continue;
+        part.material.color.set(look[name as keyof Look]);
+      }
+    });
+  }
+
+  /**
+   * Shows the parked car from `turn` radians round it, off to one side by this
+   * share of the screen so that a menu has room.
+   */
+  drawShowroom(turn: number, seconds: number, aside: { x: number; y: number }) {
+    this.#sky.move(seconds);
+    const { car, body, wheels } = this.#parts;
+    car.position.set(0, 0, 0);
+    car.rotation.z = 0;
+    body.rotation.set(0, 0, 0);
+    wheels.forEach(({ steer }, index) => {
+      steer.rotation.z = index < 2 ? 0.25 : 0;
+    });
+    this.#sun.target.position.set(0, 0, 0);
+    this.#sun.position.copy(SUN).multiplyScalar(90);
+    this.#resize();
+    const { clientWidth, clientHeight } = this.#renderer.domElement;
+    // Further back when the picture is narrow, or the car wouldn't fit.
+    const distance = 5.2 * Math.max(1, 1.25 / this.#camera.aspect);
+    this.#camera.position.set(
+      distance * Math.cos(turn),
+      distance * Math.sin(turn),
+      1.55,
+    );
+    this.#camera.lookAt(0, 0, 0.45);
+    this.#camera.setViewOffset(
+      clientWidth,
+      clientHeight,
+      -aside.x * clientWidth,
+      -aside.y * clientHeight,
+      clientWidth,
+      clientHeight,
+    );
+    this.#renderer.render(this.#scene, this.#camera);
+    this.#camera.clearViewOffset();
   }
 
   /** Points the camera straight behind the car at once, after a reset. */

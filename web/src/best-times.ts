@@ -6,7 +6,7 @@ const KEY = "outlap.best";
 export interface Best {
   /** With penalties. */
   seconds: number;
-  /** Name of the setup it was driven with. */
+  /** Who drove it, and the name of the setup. */
   car: string;
 }
 

@@ -34,7 +34,11 @@ export class RunPanel {
   #toBeat: Best | undefined;
   #result: number | undefined;
 
-  constructor(root: HTMLElement, best: BestTimes) {
+  /** Who is driving, for the best times. */
+  readonly #driver: () => string;
+
+  constructor(root: HTMLElement, best: BestTimes, driver: () => string) {
+    this.#driver = driver;
     this.#best = best;
     root.append(
       make("p", { className: "time" }, this.#time, " s"),
@@ -47,7 +51,7 @@ export class RunPanel {
   start(run: Run, car: string, last?: Run) {
     this.#last = last;
     this.#run = run;
-    this.#car = car;
+    this.#car = `${this.#driver()}, ${car}`;
     this.#toBeat = this.#best.get(run.track.id);
     this.#result = undefined;
   }

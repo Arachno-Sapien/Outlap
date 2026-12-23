@@ -184,35 +184,261 @@ button:hover:enabled {
   background: #fff;
 }
 
-#tracks {
+.hint {
+  align-self: start;
+}
+
+.main:enabled {
+  color: var(--tarmac);
+  background: var(--chalk);
+  border-color: var(--chalk);
+}
+
+.choices > * {
+  flex: 1;
+  padding: 0.25rem;
+  font-size: 0.875rem;
+}
+
+/* A page is a sheet at the side, with the car next to it. */
+.page {
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 27rem;
+  max-width: 100%;
+  padding: 1.5rem 1.75rem 0;
+  overflow-y: auto;
+  background: rgb(23 25 28 / 0.9);
+  outline: none;
+}
+
+.page.wide {
+  width: 48rem;
+}
+
+.page > * {
+  flex-shrink: 0;
+}
+
+/* Keeps the last line clear of the buttons below. */
+.page > :nth-last-child(2) {
+  margin-bottom: 1.5rem;
+}
+
+.page h1 img {
+  display: block;
+}
+
+.page > h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.page h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.page .lead {
+  margin: 1rem 0 1.5rem;
+  font-size: 1.125rem;
+}
+
+.page > input {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  font-size: 1.125rem;
+}
+
+.page .hint {
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+  color: var(--dust);
+}
+
+.page > ol,
+.page > ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* Back and next stay in reach however long the page is. */
+.page > footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 0.5rem;
+  margin: auto -1.75rem 0;
+  padding: 0.75rem 1.75rem 1rem;
+  background: var(--tarmac);
+  border-top: 1px solid var(--seam);
+}
+
+.page > footer > * {
+  min-width: 6rem;
+  min-height: 2.75rem;
+}
+
+.page > footer .main {
+  flex: 1;
+}
+
+.steps {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps a {
+  color: var(--dust);
+  text-decoration: none;
+}
+
+.steps a:hover {
+  text-decoration: underline;
+}
+
+.steps a[aria-current] {
+  padding-bottom: 0.25rem;
+  color: var(--chalk);
+  border-bottom: 2px solid var(--marking);
+}
+
+.page dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.125rem 1rem;
+}
+
+.paint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+
+.paint label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  cursor: pointer;
+}
+
+.paint input {
+  width: 2.5rem;
+  padding: 0.125rem;
+}
+
+fieldset.cards {
+  display: grid;
+  gap: 0.5rem;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.events {
+.card {
   display: grid;
-  grid-template-columns: repeat(3, auto);
+  grid-template-columns: auto 1fr auto;
+  gap: 0 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  border: 1px solid #6b7178;
+  border-radius: 3px;
 }
 
-/* Buttons side by side that share their edges. */
-.joined > * {
-  padding: 0.25rem;
+.card input {
+  min-height: 0;
+  accent-color: var(--marking);
+}
+
+.facts {
   font-size: 0.875rem;
-  border-radius: 0;
+  color: var(--dust);
 }
 
-.joined > * + * {
-  border-left: 0;
+.card small {
+  grid-column: 2 / -1;
+  color: var(--dust);
 }
 
-.joined > :first-child {
-  border-radius: 3px 0 0 3px;
+.card:has(:checked) {
+  background: rgb(255 255 255 / 0.1);
+  border-color: var(--chalk);
 }
 
-.joined > :last-child {
-  border-radius: 0 3px 3px 0;
+.card:has(:focus-visible) {
+  outline: 2px solid var(--marking);
+  outline-offset: 2px;
+}
+
+#tracks .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  max-height: none;
+}
+
+#tracks .track {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  justify-items: start;
+  width: 100%;
+  padding: 0.75rem;
+  text-align: left;
+}
+
+#tracks .track canvas {
+  justify-self: center;
+  width: 200px;
+  max-width: 100%;
+  height: 120px;
+}
+
+.own {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own > li {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+/* The car is next to the page, and can be turned by dragging it. */
+body:not([data-page="race"]) #view {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* On a phone the car goes above the page. */
+@media (max-width: 48rem) {
+  .page,
+  .page.wide {
+    inset: 38dvh 0 0;
+    width: 100%;
+  }
+}
+
+#tracks {
+  min-width: 0;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  border: 0;
 }
 
 #tracks h3 {
@@ -232,41 +458,10 @@ button:hover:enabled {
   border-color: var(--chalk);
 }
 
-.own {
-  max-height: 11rem;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.own > * {
-  display: grid;
-  grid-template-columns: 1fr 3.75rem;
-}
-
-.own > * + * {
-  margin-top: 0.25rem;
-}
-
-.own .name {
-  overflow: hidden;
-  padding-left: 0.625rem;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .choices {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.5rem;
-}
-
-.choices > * {
-  flex: 1;
-  padding: 0.25rem;
-  font-size: 0.875rem;
 }
 
 /* Stays in reach while the sheet scrolls. */
@@ -326,10 +521,6 @@ section {
   margin: 0;
   font-size: 0.875rem;
   color: var(--dust);
-}
-
-.hint {
-  align-self: start;
 }
 
 .row .note {
@@ -557,12 +748,6 @@ section {
   flex: auto;
 }
 
-.main:enabled {
-  color: var(--tarmac);
-  background: var(--chalk);
-  border-color: var(--chalk);
-}
-
 .length {
   min-height: 1.4em;
   font-variant-numeric: tabular-nums;
@@ -778,7 +963,6 @@ section {
   accent-color: var(--chalk);
 }
 
-#panel-tracks,
 #panel-telemetry,
 #panel-controls {
   width: 17rem;

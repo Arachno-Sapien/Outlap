@@ -25,6 +25,8 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Real circuits are measured, not drawn by eye | `tracks/kari.json` follows both painted edges of Kari Motor Speedway on satellite imagery, every 2 m. It comes to 2220 m against the FIA's 2.2 km. OpenStreetMap still has the layout from before the 2020 rebuild. |
 | Barriers and grass sit beside `step()`, not inside it | The contract stays as agreed. `step()` moves the car as if it were alone, then `Car::collide` takes it back out of a wall. Grass is the same car with less grip, by how many wheels are on it, so it doesn't pull to one side. |
 | Menus are panels that float, and step aside while driving | Everything at once left no room for the view. Each can be pinned, moved or closed, and H hides them all. |
+| The game is four pages: Home, Car, Track, Race | Starting on the track left people to find everything else in menus. Each page does one job, with Back and Next, and the page is in the address so the browser's Back button works. They share one 3D view, so nothing loads in between. |
+| Engines are described by type and size, and only set `CarSpec` values | Same reason as the made-up names. An engine brings its torque curve, gearbox and weight. The number of cylinders is only used for the sound, so it stays out of the contract. |
 | Sound is made from the physics, not from recordings | Pitch comes from wheel speed and gearing, and tyre noise from slip and load, so any car a player sets up sounds like itself. There are no files to download or license. |
 | Cones and timing stay outside the physics | A cone is too light to slow the car. Runs are worked out from the car's path, so a server that re-runs the physics can re-time the lap too. |
 | Runs are timed by the nose, to a fraction of a step | That is what a light gate sees. Rounding to whole steps could be 4 ms out, and times are shown to 1 ms. |
@@ -116,6 +118,7 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [x] Steering wheel and pedals: a setup screen learns each control, and the wheel sets the front wheels' angle directly. No force feedback. Only tried with a simulated wheel so far
 - [x] Screen layout: a bar with floating panels to pin, move and hide, a map and a dash
 - [x] Sound: motor or engine, tyres, wind, grass, cones and barriers, made in the browser with no sound files. Measured for pitch, loudness and clipping, but still to be judged by ear
+- [x] Pages: Home, Car, Track and Race, with Back and Next. The Car page has a 3D preview, colours, and five engines brought forward from Phase 4
 - [ ] Put it online
 
 Done when five people have driven it and want another go.
@@ -131,7 +134,7 @@ Done when a teammate gets their own car driving in under five minutes without he
 
 ### Phase 4: the garage
 
-- [ ] CV or EV, engine or motor, battery, tyres, exhaust, aero sliders
+- [ ] Motor, battery, tyres, exhaust, aero sliders. Choosing CV or EV and an engine came early, in Phase 2
 - [ ] Ghost laps
 
 Done when no single build wins every event.

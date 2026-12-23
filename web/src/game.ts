@@ -38,6 +38,11 @@ export interface Shown {
   sound: Pick<ReturnType<typeof mountSound>, "play" | "knock" | "cone">;
   /** Called every frame with the speed in m/s and the length of the frame. */
   onFrame(speed: number, seconds: number): void;
+  /**
+   * Called instead of driving on the pages before the race. Returns false if
+   * there is nothing to show.
+   */
+  onShow(seconds: number): boolean;
 }
 
 export class Game {
@@ -169,7 +174,9 @@ export class Game {
   #frame(time: number) {
     const seconds = Math.max(0, time - this.#lastFrame) / 1000;
     this.#lastFrame = time;
-    if (!this.#isPaused()) {
+    if (this.#shown.onShow(seconds)) {
+      // The car is parked, and the page before the race is showing it.
+    } else if (!this.#isPaused()) {
       const demand = this.#input.read();
       const steps = this.#steps.advance(seconds);
       for (let i = 0; i < steps; i++) {

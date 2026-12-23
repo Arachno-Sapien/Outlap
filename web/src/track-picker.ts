@@ -1,7 +1,8 @@
-// The list of tracks: the three events, then the player's own.
+// The page for choosing a track: circuits, events, then the player's own.
 import { ConeFileError, readCones, trackFromCones } from "./cone-file.ts";
 import { mountDesigner } from "./designer.ts";
 import { make } from "./make.ts";
+import { Minimap } from "./minimap.ts";
 import {
   type ConeTrack,
   idOf,
@@ -11,6 +12,13 @@ import {
 } from "./own-tracks.ts";
 import type { Store } from "./saved-list.ts";
 import type { Track } from "./track.ts";
+
+const ABOUT: Record<string, string> = {
+  kari: "2.2 km near Coimbatore, India. Lap after lap.",
+  skidpad: "Two laps each way round a figure of eight.",
+  acceleration: "75 m, flat out.",
+  autocross: "456 m of cones, with a slalom and a hairpin.",
+};
 
 interface Options {
   store: Store;
@@ -24,11 +32,13 @@ interface Options {
   onPick(track: Track): void;
   /** Called before a dialog opens. */
   onLeave(): void;
+  /** Called when the player wants to drive a track straight away. */
+  onRace(): void;
 }
 
 export function mountTracks(
   root: HTMLElement,
-  { store, events, first, dialog, onPick, onLeave }: Options,
+  { store, events, first, dialog, onPick, onLeave, onRace }: Options,
 ) {
   const tracks = new OwnTracks(store);
   let driven = first.id;
@@ -40,17 +50,36 @@ export function mountTracks(
     element.addEventListener("click", onClick);
     return element;
   };
-  // Buttons rather than a menu, because a menu would take the arrow keys.
+  /** A track as a button with its map on it. */
+  const card = (track: Track, onClick: () => void) => {
+    const map = new Minimap({ width: 200, height: 120 });
+    map.setTrack(track);
+    map.show();
+    map.element.ariaHidden = "true";
+    const element = button("", onClick);
+    element.className = "track";
+    element.append(
+      map.element,
+      make("strong", { textContent: track.name }),
+      make("small", { textContent: ABOUT[track.id] ?? "" }),
+    );
+    return element;
+  };
   const eventButtons = events.map((track) => ({
     id: track.id,
     isCircuit: track.circuit !== undefined,
-    button: button(track.name, () => pick(track)),
+    button: card(track, () => pick(track)),
   }));
   const inRow = (isCircuit: boolean) =>
     eventButtons
       .filter((event) => event.isCircuit === isCircuit)
       .map(({ button }) => button);
-  const own = make("ul", { className: "own" });
+  const own = make("ul", { className: "cards own" });
+  const none = make("p", {
+    className: "hint",
+    textContent:
+      "None yet. Draw one, or load a CSV file of cone positions from a simulator.",
+  });
   const message = make("p", { className: "message" });
   const text = make("span", { role: "status" });
   const undo = make("button", { type: "button", textContent: "Undo" });
@@ -60,10 +89,11 @@ export function mountTracks(
 
   root.append(
     make("h3", { textContent: "Circuits" }),
-    make("div", { className: "choices" }, ...inRow(true)),
+    make("div", { className: "cards" }, ...inRow(true)),
     make("h3", { textContent: "Formula Student events" }),
-    make("div", { className: "events joined" }, ...inRow(false)),
+    make("div", { className: "cards" }, ...inRow(false)),
     make("h3", { textContent: "Your tracks" }),
+    none,
     own,
     make(
       "div",
@@ -75,7 +105,10 @@ export function mountTracks(
     message,
   );
 
-  const designer = mountDesigner(dialog, tracks, driveOwn);
+  const designer = mountDesigner(dialog, tracks, (name) => {
+    driveOwn(name);
+    onRace();
+  });
   dialog.addEventListener("close", () => {
     // Changes to the track being driven take effect, if it still works.
     const own = tracks.saved.find(({ name }) => name === drivenName);
@@ -120,18 +153,21 @@ export function mountTracks(
     }
     own.replaceChildren(
       ...tracks.saved.map((track) => {
-        const go = button(track.name, () => driveOwn(track.name));
-        go.className = "name";
+        const drawn = toTrack(track);
+        const go = drawn
+          ? card(drawn, () => driveOwn(track.name))
+          : button(`${track.name}, not finished`, () => design(track.name));
         go.ariaPressed = String(idOf(track) === driven);
         const change =
           track.kind === "drawing"
             ? button("Edit", () => design(track.name))
             : button("Delete", () => remove(track));
         change.ariaLabel = `${change.textContent} ${track.name}`;
-        return make("li", { className: "joined" }, go, change);
+        return make("li", {}, go, change);
       }),
     );
     own.hidden = tracks.saved.length === 0;
+    none.hidden = !own.hidden;
   }
 
   function remove(track: ConeTrack) {

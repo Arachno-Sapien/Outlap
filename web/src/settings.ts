@@ -16,7 +16,10 @@ interface Options {
 export interface Settings {
   /** Whether everything typed is in effect. If not, shows what isn't. */
   isReady(): boolean;
-  /** Forgets anything typed that never took effect. */
+  /**
+   * Forgets anything typed that never took effect, and takes in a car chosen
+   * somewhere else.
+   */
   discard(): void;
 }
 
@@ -265,8 +268,8 @@ export function mountSettings(
   return {
     isReady,
     discard() {
-      if (draft.problems.size > 0) {
-        draft = edit(draft.spec);
+      if (draft.problems.size > 0 || !same(draft.spec, setups.current)) {
+        draft = edit(setups.current);
         draw();
       }
       say("");

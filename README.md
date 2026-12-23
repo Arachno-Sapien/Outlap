@@ -9,9 +9,9 @@
 
 Outlap is a browser racing game for Formula Student cars and go-karts. The aim is that you upload the 3D model of your own car, set its specs, and send someone a link so they can drive it. The specs change how the car handles.
 
-**What works today:** an original Formula Student car on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. A settings page lets you change every value in the car's spec and save your own setups in the browser.
+**What works today:** an original Formula Student car on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose an electric motor or one of five engines, paint the car, change every value in its spec, and save your own setups in the browser.
 
-**What is only planned:** uploading your own model, share links and a separate kart model. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
+**What is only planned:** uploading your own model, share links, a kart and a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
 ![A red car with a tall rear wing sliding left into the first corner of a sunny circuit, beside a low barrier with palm trees behind it. A timer reads 10.77 seconds, a map shows where the car is, and a dial says 47 km/h.](docs/driving.png)
 
@@ -45,7 +45,7 @@ Open http://localhost:5173. The first start takes longer because it compiles the
 | Hide the menus | H | |
 | Sound off and on | M | |
 
-The default car is electric and has one gear. Switch to combustion in the settings to use the gearbox.
+The default car is electric and has one gear. Pick an engine on the Car page to use the gearbox.
 
 Holding a steering key turns the front wheels to the angle where they grip best. Letting go points them the way the car is moving, which helps to catch a slide. Sticks work the same way.
 
@@ -53,7 +53,9 @@ For a steering wheel, press "Steering wheel" under Controls and move each contro
 
 ## The screen
 
-Menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to light for slow computers, and the game does that by itself if it runs below 40 frames a second.
+The game goes Home, Car, Track, Race, with Back and Next on the way. The browser's own Back button works too. Your name goes next to your best times and never leaves your browser. Drag the car to turn it round.
+
+In a race, menus make way once you set off, and come back when you stop or move the mouse. **Pin** keeps one on screen while you drive. Drag a panel by its title to move it, open and close them from the bar at the top, and press H to hide everything. Graphics can be set to light for slow computers, and the game does that by itself if it runs below 40 frames a second.
 
 ## Sound
 
@@ -67,7 +69,7 @@ It isn't exact in every way. The ground is flat, while the real one rises and fa
 
 ## Bring your own track
 
-**Draw it.** Press "Draw a track" and click from corner to corner. The game rounds the corners, puts out the cones, and says what a real event wouldn't allow. Click the first corner again to make a loop, or click a straight to put a slalom on it.
+**Draw it.** On the Track page, press "Draw a track" and click from corner to corner. The game rounds the corners, puts out the cones, and says what a real event wouldn't allow. Click the first corner again to make a loop, or click a straight to put a slalom on it.
 
 **Load a cone file.** Press "Load cone file" and choose a CSV from the FSDS or EUFS driverless simulators, or write one yourself. Positions are in metres:
 
@@ -84,9 +86,13 @@ Blue cones go on the left, yellow on the right, and big orange ones at the start
 
 ## The car
 
+![The Car page. On the left are paint colours and a list of engines, with the 600 cc four chosen. On the right is the car in blue, parked in front of the pits.](docs/garage.png)
+
+The engines are typical of what teams use, from a 390 cc single to a 700 cc twin, breathing through the 20 mm restrictor the rules ask for. They have no brand names, and their numbers are estimates, not measurements. Each brings its own gearbox and weight. They are listed in [engines.ts](web/src/engines.ts).
+
 ![The car from the front: a deep red, crease-folded body with white slashes, a wide front wing, yellow springs across the nose and a driver in a yellow helmet.](docs/car.png)
 
-It is our own design, not a copy of a real one. [make-car.ts](web/tools/make-car.ts) builds it from code and writes [outlap-one.glb](assets/cars/outlap-one.glb), which opens in Blender and other 3D tools. After changing the script, run `npm run car` from `web`.
+The car is our own design, not a copy of a real one. [make-car.ts](web/tools/make-car.ts) builds it from code and writes [outlap-one.glb](assets/cars/outlap-one.glb), which opens in Blender and other 3D tools. After changing the script, run `npm run car` from `web`.
 
 Only the looks come from the model. The physics uses the car's spec, and the model is stretched to fit it. Another GLB can take its place if its wheels are separate parts called `Wheel_FL`, `Wheel_FR`, `Wheel_RL` and `Wheel_RR`.
 
@@ -135,7 +141,7 @@ The frame rate has been measured on one laptop with Intel UHD graphics: 144 fps 
 
 - `crates/physics`: the car, in plain Rust. Start with [car.rs](crates/physics/src/car.rs) and [tyre.rs](crates/physics/src/tyre.rs).
 - `crates/wasm`: a thin layer that lets the browser call the physics.
-- `web`: drawing, input, tracks, timing and the settings page, in TypeScript and Three.js.
+- `web`: drawing, input, tracks, timing and the pages, in TypeScript and Three.js. Start with [main.ts](web/src/main.ts).
 - `tracks`: circuits measured from real ones.
 - `cars`: the specs of the two default cars, one electric and one combustion.
 - `assets`: the logo and the 3D model of the car.
