@@ -18,6 +18,7 @@ import {
   Quaternion,
   Shape,
   SphereGeometry,
+  TorusGeometry,
   TubeGeometry,
   Vector2,
   Vector3,
@@ -634,6 +635,80 @@ export function addHelmet(part: Part, head: Point3) {
         side < 0,
       ),
     );
+  }
+}
+
+/** A hand closed round the rim, whose middle is at 0. The rim runs along x. */
+function makeGlove(side: number): Part {
+  const glove = new Part();
+  // Fingers go all the way round it.
+  for (const [i, x] of [-0.027, -0.009, 0.009, 0.026].entries()) {
+    glove.add(
+      "crimson",
+      new TorusGeometry(0.0205, i === 0 ? 0.0085 : 0.0098, 8, 20)
+        .rotateY(Math.PI / 2)
+        .translate(x, 0, 0),
+    );
+  }
+  glove.add(
+    "crimson",
+    // The back of the hand, and the thumb along the rim.
+    ball([-0.002, side * 0.02, 0.01], [0.035, 0.013, 0.02], 16),
+    rod([0.01, side * 0.004, 0.022], [0.045, -side * 0.006, 0.019], 0.0095, 10),
+    ball([0.045, -side * 0.006, 0.019], [0.0095, 0.0095, 0.0095], 10),
+  );
+  return glove;
+}
+
+interface Driver {
+  /** Where the driver looks from. The game puts its camera there. */
+  eyes: Point3;
+  /** The left elbow. */
+  elbow: Point3;
+  /** Where the left hand holds the steering wheel, as seen on the wheel. */
+  grip: Point3;
+  /** Of the forearm, m. */
+  radius: number;
+}
+
+/**
+ * The parts of the driver that move. The hands are on the steering wheel and turn
+ * with it, and the game points each forearm from its elbow at its hand. `face`
+ * is what turned the steering wheel into glTF's axes.
+ */
+export function addDriver(
+  car: Group,
+  steeringWheel: Group,
+  face: Matrix4,
+  { eyes, elbow, grip, radius }: Driver,
+) {
+  const seen = place(new Group(), eyes);
+  seen.name = "Driver_Eyes";
+  car.add(seen);
+  for (const [name, side] of [
+    ["L", 1],
+    ["R", -1],
+  ] as const) {
+    const [x, y, z] = grip;
+    const hand = makeGlove(side).build(`Hand_${name}`, face);
+    hand.position.copy(v([x, side * y, z]).applyMatrix4(face));
+    steeringWheel.add(hand);
+    car.updateMatrixWorld(true);
+    const at = place(new Group(), [elbow[0], side * elbow[1], elbow[2]]);
+    const reach = hand.getWorldPosition(new Vector3()).sub(at.position);
+    // Along z, so that the game can turn and stretch it with ease.
+    const sleeve = new Part().add(
+      "suit",
+      rod([0, 0, 0], [0, 0, reach.length() - 0.02], radius, 14),
+      ball([0, 0, 0], [radius * 1.2, radius * 1.2, radius * 1.2], 14),
+    );
+    const forearm = sleeve.build(`Forearm_${name}`, new Matrix4());
+    forearm.position.copy(at.position);
+    forearm.quaternion.setFromUnitVectors(
+      new Vector3(0, 0, 1),
+      reach.normalize(),
+    );
+    car.add(forearm);
   }
 }
 

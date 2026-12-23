@@ -10,6 +10,7 @@ import {
   Mesh,
   MeshLambertMaterial,
   type Object3D,
+  TorusGeometry,
   Vector3,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -23,8 +24,19 @@ export interface CarParts {
   body: Object3D;
   /** Front left, front right, rear left, rear right. */
   wheels: { steer: Object3D; spin: Object3D }[];
-  /** Turns round its own z. Only some models have one. */
-  steeringWheel?: Object3D | undefined;
+  /** Turns round its own z. */
+  steeringWheel: Object3D;
+  /** Forearms that point along their own z, and the hands they reach for. */
+  arms: Arm[];
+  /** Where the driver looks from. */
+  eyes: Object3D;
+}
+
+export interface Arm {
+  forearm: Object3D;
+  hand: Object3D;
+  /** Length of the forearm as it was made, m. */
+  length: number;
 }
 
 /** What the wheels have to be called in a model, in the order of the physics. */
@@ -144,12 +156,94 @@ export function fitModel(model: Object3D, spec: CarSpec): CarParts {
   const body = new Group();
   body.add(shell);
   car.add(body);
+  const eyes = copy.getObjectByName("Driver_Eyes") ?? eyesIn(body, car, spec);
   return {
     car,
     body,
     wheels,
-    steeringWheel: copy.getObjectByName("Steering_Wheel"),
+    eyes,
+    arms: armsIn(copy),
+    steeringWheel:
+      copy.getObjectByName("Steering_Wheel") ?? plainSteeringWheel(eyes),
   };
+}
+
+/** The arms of the game's own drivers. Other models have none that move. */
+function armsIn(model: Object3D): Arm[] {
+  return ["L", "R"].flatMap((side) => {
+    const forearm = model.getObjectByName(`Forearm_${side}`);
+    const hand = model.getObjectByName(`Hand_${side}`);
+    if (!forearm?.parent || !hand) return [];
+    const length = reachOf(forearm, hand).length();
+    // Any file can use these names, for things that aren't arms.
+    return length > 0.05 ? [{ forearm, hand, length }] : [];
+  });
+}
+
+/** From a forearm's elbow to its hand, in the axes the forearm is placed in. */
+const reachOf = ({ parent, position }: Object3D, hand: Object3D) => {
+  const at = hand.getWorldPosition(new Vector3());
+  return (parent ? parent.worldToLocal(at) : at).sub(position);
+};
+
+/** Turns the steering wheel, with the driver's arms. `angle` is in rad. */
+export function turnSteeringWheel(
+  { steeringWheel, arms }: CarParts,
+  angle: number,
+) {
+  steeringWheel.rotation.z = angle;
+  for (const { forearm, hand, length } of arms) {
+    const reach = reachOf(forearm, hand);
+    forearm.scale.z = reach.length() / length;
+    forearm.quaternion.setFromUnitVectors(ALONG, reach.normalize());
+  }
+}
+const ALONG = new Vector3(0, 0, 1);
+
+/**
+ * Somewhere to look from in a car that doesn't say where its driver sits: a
+ * little behind the middle, and high enough to see over everything in front.
+ */
+function eyesIn(body: Object3D, car: Object3D, spec: CarSpec): Object3D {
+  const { front, rear } = layoutOf(spec);
+  const x = rear + 0.42 * (front - rear);
+  let top = 0.5;
+  const at = new Vector3();
+  car.updateMatrixWorld(true);
+  body.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    const points = part.geometry.getAttribute("position");
+    for (let i = 0; i < points.count; i++) {
+      at.fromBufferAttribute(points, i).applyMatrix4(part.matrixWorld);
+      // Closer than this it can be a driver, who came with the model. The width
+      // is a whole cockpit's, because a flat panel has points only at its ends.
+      if (at.x > x + 0.2 && Math.abs(at.y) < 0.4) top = Math.max(top, at.z);
+    }
+  });
+  const eyes = new Group();
+  eyes.position.set(x, 0, Math.min(top + 0.18, 1.6));
+  body.add(eyes);
+  return eyes;
+}
+
+/** A steering wheel for a car whose own one can't be told from the rest. */
+function plainSteeringWheel(eyes: Object3D): Object3D {
+  const dark = new MeshLambertMaterial({ color: 0x17191c });
+  const mark = new MeshLambertMaterial({ color: 0xffd02b });
+  const wheel = new Group();
+  wheel.add(
+    new Mesh(new TorusGeometry(0.125, 0.012, 12, 48), dark),
+    new Mesh(new BoxGeometry(0.045, 0.235, 0.012), dark),
+    // Up is x, so the mark at the top shows how far it is turned.
+    new Mesh(new BoxGeometry(0.0265, 0.022, 0.0265), mark).translateX(0.125),
+  );
+  const column = new Group();
+  // Facing the driver, and leaning away at the top.
+  column.position.set(0.4, 0, -0.2);
+  column.rotation.y = -Math.PI / 2 + 0.45;
+  column.add(wheel);
+  eyes.add(column);
+  return wheel;
 }
 
 export function boxCar(spec: CarSpec): CarParts {
@@ -196,6 +290,7 @@ export function boxCar(spec: CarSpec): CarParts {
     width * 1.02,
     16,
   );
+  const eyes = eyesIn(body, car, spec);
   const wheels = places.map(([x, y]) => {
     const steer = new Group();
     steer.position.set(x, y, radius);
@@ -210,5 +305,6 @@ export function boxCar(spec: CarSpec): CarParts {
     car.add(steer);
     return { steer, spin };
   });
-  return { car, body, wheels };
+  const steeringWheel = plainSteeringWheel(eyes);
+  return { car, body, wheels, eyes, steeringWheel, arms: [] };
 }

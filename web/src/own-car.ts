@@ -191,7 +191,9 @@ export async function openFile(file: ArrayBuffer): Promise<Object3D> {
 /** Whether a model can be driven as it is, with its wheels named and in place. */
 export function isFitted(model: Object3D, spec: CarSpec): boolean {
   if (!WHEELS.every((name) => model.getObjectByName(name))) return false;
-  const { car } = fitModel(model, spec);
+  const { car, eyes } = fitModel(model, spec);
+  // The steering wheel that hangs from these isn't from the file.
+  eyes.removeFromParent();
   const size = new Box3().setFromObject(car).getSize(new Vector3());
   // Wheels with nothing in them, or all in one place, give no size at all.
   return size.toArray().every((side) => side > 0.1 && side < 20);

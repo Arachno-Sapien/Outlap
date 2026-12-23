@@ -18,6 +18,7 @@ import {
 import cv from "../../cars/kart-cv.json" with { type: "json" };
 import ev from "../../cars/kart-ev.json" with { type: "json" };
 import {
+  addDriver,
   addHelmet,
   arc,
   ball,
@@ -233,6 +234,7 @@ function assemble(
   spec: typeof ev | typeof cv,
   wheels: { front: Part; rear: Part; radii: [front: number, rear: number] },
   column: Point3,
+  driver: Pick<Parameters<typeof addDriver>[3], "eyes" | "elbow">,
 ): Group {
   const { wheelbase, track_front, track_rear } = spec.chassis;
   const kart = new Group();
@@ -252,15 +254,21 @@ function assemble(
   // The column leans back towards the driver, who turns the wheel round its z.
   const holder = place(new Group(), column);
   holder.name = "Steering_Column";
-  holder.rotation.x = -0.62 + Math.PI;
+  holder.rotation.set(0.62, Math.PI, 0);
   const face = new Matrix4().set(
     ...([0, -1, 0, 0] as const),
     ...([1, 0, 0, 0] as const),
     ...([0, 0, 1, 0] as const),
     ...([0, 0, 0, 1] as const),
   );
-  holder.add(makeSteeringWheel().build("Steering_Wheel", face));
+  const steeringWheel = makeSteeringWheel().build("Steering_Wheel", face);
+  holder.add(steeringWheel);
   kart.add(holder);
+  addDriver(kart, steeringWheel, face, {
+    ...driver,
+    grip: [0.02, 0.13, 0],
+    radius: 0.034,
+  });
   return kart;
 }
 
@@ -569,15 +577,10 @@ function makeElectric(): Part {
     "suit",
     ball([-0.27, 0.17, 0.57], [0.07, 0.065, 0.07], 14),
     ...limb([-0.27, 0.18, 0.57], [-0.08, 0.215, 0.43], 0.043),
-    ...limb([-0.08, 0.215, 0.43], [0.09, 0.13, 0.51], 0.034),
     ...limb([-0.18, 0.1, 0.19], [0.17, 0.15, 0.32], 0.062),
     ...limb([0.17, 0.15, 0.32], [0.55, 0.1, 0.17], 0.045),
   );
-  body.both(
-    "crimson",
-    ball([0.105, 0.125, 0.52], [0.036, 0.03, 0.04], 12),
-    ball([0.6, 0.1, 0.17], [0.07, 0.036, 0.045], 12),
-  );
+  body.both("crimson", ball([0.6, 0.1, 0.17], [0.07, 0.036, 0.045], 12));
   body.add("gunmetal", rod([0.13, 0, 0.47], [0.5, 0, 0.16], 0.011));
   return body;
 }
@@ -988,12 +991,10 @@ function makeSuperkart(): Part {
   body.both(
     "suit",
     ball([-0.2, 0.17, 0.45], [0.07, 0.065, 0.065], 14),
-    ...limb([-0.2, 0.18, 0.45], [-0.02, 0.23, 0.36], 0.041),
-    ...limb([-0.02, 0.23, 0.36], [0.12, 0.13, 0.42], 0.033),
+    ...limb([-0.2, 0.18, 0.45], [-0.02, 0.23, 0.39], 0.041),
     ...limb([0, 0.1, 0.19], [0.32, 0.13, 0.27], 0.058),
   );
-  body.both("crimson", ball([0.135, 0.125, 0.43], [0.036, 0.03, 0.038], 12));
-  body.add("gunmetal", rod([0.15, 0, 0.39], [0.45, 0, 0.2], 0.011));
+  body.add("gunmetal", rod([0.17, 0, 0.435], [0.45, 0, 0.2], 0.011));
   return body;
 }
 
@@ -1010,6 +1011,7 @@ const electric = assemble(
     radii: [0.13, 0.14],
   },
   [0.12, 0, 0.51],
+  { eyes: [-0.23, 0, 0.82], elbow: [-0.08, 0.215, 0.43] },
 );
 await writeCar(electric, "kart-electric.glb");
 
@@ -1022,6 +1024,7 @@ const superkart = assemble(
     rear: makeWheel(0.145, 0.215, 6),
     radii: [0.135, 0.145],
   },
-  [0.14, 0, 0.425],
+  [0.16, 0, 0.47],
+  { eyes: [-0.15, 0, 0.745], elbow: [-0.02, 0.23, 0.39] },
 );
 await writeCar(superkart, "kart-super.glb");

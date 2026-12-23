@@ -13,6 +13,7 @@ import {
 } from "three";
 import reference from "../../cars/reference-ev.json" with { type: "json" };
 import {
+  addDriver,
   addHelmet,
   arc,
   ball,
@@ -636,10 +637,7 @@ body.both(
   "suit",
   ball([-0.18, 0.17, 0.6], [0.075, 0.07, 0.075], 14),
   rod([-0.18, 0.18, 0.59], [0.0, 0.205, 0.5], 0.043, 12),
-  rod([0.0, 0.205, 0.5], [0.155, 0.125, 0.56], 0.036, 12),
-  ball([0.0, 0.205, 0.5], [0.045, 0.045, 0.045], 12),
 );
-body.both("crimson", ball([0.165, 0.12, 0.565], [0.036, 0.03, 0.042], 12));
 
 // ---------------------------------------------------------------- suspension
 
@@ -866,9 +864,16 @@ for (const [name, x, y] of [
 // The column leans back towards the driver, who turns the wheel round its z.
 const column = place(new Group(), [0.175, 0, 0.585]);
 column.name = "Steering_Column";
-column.rotation.x = -0.45 + Math.PI;
+column.rotation.set(0.45, Math.PI, 0);
 const face = new Matrix4().set(0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-column.add(steering.build("Steering_Wheel", face));
+const steeringWheel = steering.build("Steering_Wheel", face);
+column.add(steeringWheel);
 car.add(column);
+addDriver(car, steeringWheel, face, {
+  eyes: [HEAD[0] + 0.06, 0, HEAD[2] + 0.02],
+  elbow: [0.0, 0.205, 0.5],
+  grip: [0.012, 0.124, 0],
+  radius: 0.036,
+});
 
 await writeCar(car, "outlap-one.glb");

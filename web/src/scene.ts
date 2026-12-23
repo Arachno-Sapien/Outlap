@@ -24,16 +24,17 @@ import {
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
+  Quaternion,
   Raycaster,
   RepeatWrapping,
   Scene,
   SRGBColorSpace,
   type Texture,
   Vector2,
-  type Vector3,
+  Vector3,
   WebGLRenderer,
 } from "three";
-import { boxCar, type CarParts, fitModel } from "./car.ts";
+import { boxCar, type CarParts, fitModel, turnSteeringWheel } from "./car.ts";
 import type { CarState } from "./car-state.ts";
 import { type Look, PAINT } from "./look.ts";
 import { boxOf, crossing } from "./run.ts";
@@ -44,6 +45,16 @@ import type { Cone, Point, Track } from "./track.ts";
 
 /** From the top of the picture to the bottom, degrees. */
 const FIELD_OF_VIEW = 55;
+const SEAT_VIEW = {
+  /** The least to see from one side to the other, degrees. */
+  across: 76,
+  /** From the top to the bottom, degrees. */
+  high: [64, 92],
+  /** Leaves out the helmet that the camera is in, m. */
+  near: 0.17,
+} as const;
+/** Nothing closer to the camera than this is drawn, m. */
+const NEAR = 0.3;
 const TARMAC = 0x5a5f66;
 const CHALK = 0xf3f1ea;
 const MARKING = 0xffd02b;
@@ -58,6 +69,9 @@ const MARKING_WIDTH = 0.1;
 const SHADOWS = 32;
 /** How quickly a cone sliding along the ground slows down, m/s^2. */
 const CONE_FRICTION = 7;
+
+/** From behind the car, or from the driver's seat. */
+export type View = "chase" | "driver";
 
 /** How much there is to draw. */
 export type Graphics = "full" | "light";
@@ -102,7 +116,7 @@ interface Tumble {
 export class TrackScene {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
-  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.3, 1200);
+  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, 1200);
   readonly #sky = new Sky();
   readonly #sun = new DirectionalLight(0xfff1dc, 3.4);
   readonly #hills = makeHills();
@@ -114,7 +128,14 @@ export class TrackScene {
   #stage: Stage | undefined;
   /** Where the car is drawn, to make room for a menu. */
   #aside = { x: 0, y: 0 };
-  #parts: CarParts = { car: new Group(), body: new Group(), wheels: [] };
+  #parts: CarParts = {
+    car: new Group(),
+    body: new Group(),
+    wheels: [],
+    steeringWheel: new Group(),
+    arms: [],
+    eyes: new Group(),
+  };
   #track: Track | undefined;
   #markings = new Object3D();
   #cones: InstancedMesh[] = [];
@@ -122,8 +143,12 @@ export class TrackScene {
   readonly #tumbling = new Map<number, Tumble>();
   /** How far the camera keeps away. 1 for a formula car, and less for a kart. */
   #size = 1;
+  /** Where to watch the race from. */
+  view: View = "chase";
   /** Direction the camera looks. It trails the car, which shows up slides. */
-  #view = 0;
+  #heading = 0;
+  /** How far the driver's head is turned, rad. */
+  #glance = 0;
 
   /**
    * Without a model it draws a box car. Throws if the browser can't do WebGL.
@@ -347,10 +372,13 @@ export class TrackScene {
     wheels.forEach(({ steer }, index) => {
       steer.rotation.z = index < 2 ? 0.25 : 0;
     });
+    turnSteeringWheel(this.#parts, 1);
     this.#stage?.move(seconds);
     this.#surround(0, 0);
     this.#resize();
     // Further back when the picture is narrow, or the car wouldn't fit.
+    this.#camera.up.set(0, 0, 1);
+    this.#camera.near = NEAR;
     const wanted = 5.2 * this.#size * Math.max(1, 1.25 / this.#camera.aspect);
     // Where a barrier is in the way, it stays closer and sees wider instead.
     const distance = Math.min(wanted, this.#roomTowards(turn));
@@ -391,17 +419,18 @@ export class TrackScene {
 
   /** Points the camera straight behind the car at once, after a reset. */
   snapCamera(heading: number) {
-    this.#view = heading;
+    this.#heading = heading;
+    this.#glance = 0;
   }
 
   draw(pose: Pose, seconds: number) {
     this.#moveCones(Math.min(seconds, 0.1));
-    const { car, body, wheels, steeringWheel } = this.#parts;
+    const { car, body, wheels } = this.#parts;
     car.position.set(pose.x, pose.y, 0);
     car.rotation.z = pose.heading;
     body.rotation.set(pose.roll, -pose.pitch, 0);
     // A driver's hands move about four times as far as the wheels do.
-    if (steeringWheel) steeringWheel.rotation.z = 4 * pose.steer;
+    turnSteeringWheel(this.#parts, 4 * pose.steer);
     wheels.forEach(({ steer, spin }, index) => {
       steer.rotation.z = index < 2 ? pose.steer : 0;
       spin.rotation.y = pose.spin[index] ?? 0;
@@ -410,10 +439,47 @@ export class TrackScene {
     this.#sky.move(seconds);
     this.#surround(pose.x, pose.y);
 
+    this.#resize();
+    if (this.view === "driver") this.#sitInside(pose, seconds);
+    else this.#follow(pose, seconds);
+    this.#renderer.render(this.#scene, this.#camera);
+  }
+
+  /** Looks out from the driver's seat, leaning with the car. */
+  #sitInside({ steer }: Pose, seconds: number) {
+    const { body, eyes } = this.#parts;
+    const camera = this.#camera;
+    // Drivers look where they want to go, but not as fast as their hands move.
+    this.#glance += (0.3 * steer - this.#glance) * (1 - Math.exp(-seconds * 4));
+    eyes.getWorldPosition(camera.position);
+    const lean = body.getWorldQuaternion(new Quaternion());
+    camera.up.set(0, 0, 1).applyQuaternion(lean);
+    const ahead = new Vector3(Math.cos(this.#glance), Math.sin(this.#glance));
+    // A little down, to have the steering wheel in the picture.
+    ahead.z = -0.27;
+    camera.lookAt(camera.position.clone().add(ahead.applyQuaternion(lean)));
+    // On a narrow screen it sees higher and lower instead of less to the sides.
+    const { tan, atan } = Math;
+    const across = tan(MathUtils.degToRad(SEAT_VIEW.across / 2));
+    const height = MathUtils.radToDeg(2 * atan(across / camera.aspect));
+    this.#frame(MathUtils.clamp(height, ...SEAT_VIEW.high), SEAT_VIEW.near);
+  }
+
+  /** Sets what the camera takes in, if that is new. */
+  #frame(fov: number, near: number) {
+    if (this.#camera.fov === fov && this.#camera.near === near) return;
+    [this.#camera.fov, this.#camera.near] = [fov, near];
+    this.#camera.updateProjectionMatrix();
+  }
+
+  /** Trails behind the car. */
+  #follow(pose: Pose, seconds: number) {
+    this.#frame(FIELD_OF_VIEW, NEAR);
+    this.#camera.up.set(0, 0, 1);
     // Catches up by the same share per second at any frame rate.
-    const turn = pose.heading - this.#view;
-    this.#view += turn * (1 - Math.exp(-seconds * 5));
-    const [cos, sin] = [Math.cos(this.#view), Math.sin(this.#view)];
+    const turn = pose.heading - this.#heading;
+    this.#heading += turn * (1 - Math.exp(-seconds * 5));
+    const [cos, sin] = [Math.cos(this.#heading), Math.sin(this.#heading)];
     const [behind, above] = [5.2 * this.#size, 2.3 * this.#size];
     this.#camera.position.set(
       pose.x - behind * cos,
@@ -421,9 +487,6 @@ export class TrackScene {
       above,
     );
     this.#camera.lookAt(pose.x + 3 * cos, pose.y + 3 * sin, 0.4);
-
-    this.#resize();
-    this.#renderer.render(this.#scene, this.#camera);
   }
 
   /** Keeps the sky, the hills, the sun and the ground round the car. */

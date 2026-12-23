@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BoxGeometry, Group, Mesh, Object3D, Vector3 } from "three";
+import kartCv from "../../cars/kart-cv.json" with { type: "json" };
+import kartEv from "../../cars/kart-ev.json" with { type: "json" };
 import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
-import { fitModel } from "../src/car.ts";
+import { fitModel, readModel, turnSteeringWheel } from "../src/car.ts";
 import { boxOf } from "../src/run.ts";
 import type { CarSpec } from "../src/spec.ts";
 
@@ -127,6 +129,60 @@ test("a model is fitted to whatever the spec says", () => {
   near(placeOf(nose).y, 0.25 * 1.3);
   // Every wheel has left the body, so that they don't lean with it.
   assert.equal(body.getObjectByName("Wheel_FL"), undefined);
+});
+
+test("the drivers keep their hands on the steering wheel, whichever way it turns", async () => {
+  for (const [name, spec] of [
+    ["outlap-one", ev],
+    ["kart-electric", kartEv],
+    ["kart-super", kartCv],
+  ] as [string, CarSpec][]) {
+    const glb = readFileSync(
+      new URL(`../../assets/cars/${name}.glb`, import.meta.url),
+    );
+    const parts = fitModel(await readModel(new Uint8Array(glb).buffer), spec);
+    const { car, arms, eyes, steeringWheel } = parts;
+    assert.equal(arms.length, 2, name);
+    for (const angle of [0, 1.8, -1.8]) {
+      turnSteeringWheel(parts, angle);
+      car.updateMatrixWorld(true);
+      const [left, right] = arms.map(({ forearm, hand, length }) => {
+        const at = placeOf(hand);
+        const reached = placeOf(forearm, 0, 0, length);
+        assert.ok(at.distanceTo(reached) < 0.005, `${name} at ${angle}`);
+        return at;
+      }) as [Vector3, Vector3];
+      if (angle === 0) assert.ok(left.y > 0.1 && right.y < -0.1, name);
+      // In a left turn the right hand comes over the top.
+      else assert.ok((right.z - left.z) * angle > 0.1, `${name} at ${angle}`);
+    }
+    const [from, to] = [placeOf(eyes), placeOf(steeringWheel)];
+    const ahead = to.x - from.x;
+    assert.ok(ahead > 0.2 && ahead < 0.5, `${name}: ${ahead} m to the wheel`);
+    assert.ok(from.z - to.z > 0.2 && from.z < 1, `${name}: eyes at ${from.z}`);
+  }
+});
+
+test("a car without a driver gets a seat with a view, and a steering wheel", () => {
+  const toy = toyModel();
+  const cowl = new Mesh(new BoxGeometry(0.6, 0.8, 0.2));
+  cowl.position.set(0, 0.4, 2.6);
+  toy.add(cowl);
+  const parts = fitModel(toy, spec);
+  const seen = () => {
+    parts.car.updateMatrixWorld(true);
+    return placeOf(parts.eyes);
+  };
+  assert.ok(seen().z > 0.8, "over what is in front");
+  assert.equal(parts.arms.length, 0);
+  // The top of the wheel is along its x.
+  const top = () => {
+    parts.car.updateMatrixWorld(true);
+    return placeOf(parts.steeringWheel, 0.1);
+  };
+  near(top().y, 0);
+  turnSteeringWheel(parts, 0.5);
+  assert.ok(top().y > 0.04, "turns to the left");
 });
 
 test("wheels roll forwards and steer to the left", () => {
