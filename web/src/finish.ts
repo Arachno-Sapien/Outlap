@@ -47,18 +47,22 @@ function patterned<M extends MeshStandardMaterial>(
   code: string,
   uniforms: Record<string, { value: unknown }> = {},
   declared = "",
-  moved = "",
+  isGlove = false,
 ): M {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, { blots: { value: blots() } });
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        `#include <common>\n${moved ? WRIST : ""}varying vec3 vPlace, vSide;\nvarying mat3 vTurn;`,
+        `#include <common>\n${isGlove ? WRIST : ""}varying vec3 vPlace, vSide;\nvarying mat3 vTurn;`,
       )
       .replace(
         "#include <begin_vertex>",
-        `#include <begin_vertex>\nvPlace = position;\nvSide = normal;\nvTurn = normalMatrix;\n${moved}`,
+        `#include <begin_vertex>\nvPlace = position;\nvSide = normal;\nvTurn = normalMatrix;\n${isGlove ? "transformed = bent(transformed, position);" : ""}`,
+      )
+      .replace(
+        "#include <beginnormal_vertex>",
+        `#include <beginnormal_vertex>\n${isGlove ? "objectNormal = bent(objectNormal, position);" : ""}`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${TOOLS}\n${declared}`)
@@ -72,19 +76,24 @@ function patterned<M extends MeshStandardMaterial>(
         "#include <normal_fragment_maps>\nnormal = normalize(normal + vTurn * tilt);",
       );
   };
-  material.customProgramCacheKey = () => declared + code + moved;
+  material.customProgramCacheKey = () => `${declared}${code}${isGlove}`;
   return material;
 }
 
-/** Turns a place round 0, for the part of a glove that goes along with the arm. */
+/**
+ * Turns the part of a glove that goes along with the arm. It turns a little more
+ * with every step from the hand to the sleeve, so that the wrist bends in a curve
+ * and keeps its thickness.
+ */
 const WRIST = `
   uniform vec4 bend;
   uniform vec3 arm;
-  vec3 bent(vec3 at) { return at + 2.0 * cross(bend.xyz, cross(bend.xyz, at) + bend.w * at); }
+  vec3 bent(vec3 way, vec3 at) {
+    float held = smoothstep(0.025, 0.09, dot(at, arm));
+    vec4 turn = normalize(mix(vec4(0.0, 0.0, 0.0, 1.0), bend, held));
+    return way + 2.0 * cross(turn.xyz, cross(turn.xyz, way) + turn.w * way);
+  }
 `;
-const BENT = `
-  float held = smoothstep(0.03, 0.085, dot(position, arm));
-  transformed = mix(transformed, bent(transformed), held);`;
 
 /** Bundles of fibres that go over two and under two, 2.6 mm wide. */
 const WEAVE = `
@@ -220,7 +229,7 @@ function glove(from: MeshStandardMaterial, hand: Object3D, elbow: Object3D) {
     .normalize();
   wrists.set(cloth, { bend, arm });
   const uniforms = { bend: { value: bend }, arm: { value: arm } };
-  return patterned(cloth, CLOTH, uniforms, "", BENT);
+  return patterned(cloth, CLOTH, uniforms, "", true);
 }
 
 /** Lets the end of a glove follow the arm, which comes from `elbow` in the world. */

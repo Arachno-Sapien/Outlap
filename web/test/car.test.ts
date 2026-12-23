@@ -158,9 +158,12 @@ test("the drivers keep their hands on the steering wheel, whichever way it turns
     for (const angle of [0, 1.8, -1.8]) {
       turnSteeringWheel(parts, angle);
       car.updateMatrixWorld(true);
-      const [left, right] = arms.map(({ forearm, hand, length }) => {
+      const [left, right] = arms.map(({ forearm, hand, length, sleeve }) => {
         const at = placeOf(hand);
-        const reached = placeOf(forearm, 0, 0, length);
+        // From the end of the sleeve straight on, by as much as the glove covers.
+        const end = placeOf(forearm, 0, 0, sleeve);
+        const along = end.clone().sub(placeOf(forearm)).normalize();
+        const reached = end.addScaledVector(along, length - sleeve);
         assert.ok(at.distanceTo(reached) < 0.005, `${name} at ${angle}`);
         return at;
       }) as [Vector3, Vector3];
@@ -172,6 +175,79 @@ test("the drivers keep their hands on the steering wheel, whichever way it turns
     const ahead = to.x - from.x;
     assert.ok(ahead > 0.2 && ahead < 0.5, `${name}: ${ahead} m to the wheel`);
     assert.ok(from.z - to.z > 0.2 && from.z < 1, `${name}: eyes at ${from.z}`);
+  }
+});
+
+test("the sleeves stay inside the gloves, however far the wheel is turned", async () => {
+  /** How far a part reaches along a direction, in its own axes. */
+  const reachOf = (part: Object3D, way: Vector3) => {
+    let far = 0;
+    part.traverse((mesh) => {
+      if (!(mesh instanceof Mesh)) return;
+      const points = mesh.geometry.getAttribute("position");
+      for (let i = 0; i < points.count; i++) {
+        far = Math.max(
+          far,
+          new Vector3().fromBufferAttribute(points, i).dot(way),
+        );
+      }
+    });
+    return far;
+  };
+  for (const [name, spec] of [
+    ["outlap-one", ev],
+    ["kart-electric", kartEv],
+    ["kart-super", kartCv],
+  ] as [string, CarSpec][]) {
+    const glb = readFileSync(
+      new URL(`../../assets/cars/${name}.glb`, import.meta.url),
+    );
+    const parts = fitModel(await readModel(new Uint8Array(glb).buffer), spec);
+    turnSteeringWheel(parts, 0);
+    parts.car.updateMatrixWorld(true);
+    // The glove is made along the arm as it is with the wheel straight.
+    const hems = parts.arms.map(({ forearm, hand }) =>
+      reachOf(hand, hand.worldToLocal(placeOf(forearm)).normalize()),
+    );
+    // Where they overlap, the sleeve is the thinner one, or it would show through.
+    parts.arms.forEach(({ forearm, hand }, index) => {
+      const hem = hems[index] ?? 0;
+      const way = placeOf(forearm).sub(placeOf(hand)).normalize();
+      /** How far from the middle of the arm the skin is, close to the hem. */
+      const thickness = (part: Object3D) => {
+        const found: number[] = [];
+        part.traverse((mesh) => {
+          if (!(mesh instanceof Mesh)) return;
+          const points = mesh.geometry.getAttribute("position");
+          for (let i = 0; i < points.count; i++) {
+            const { x, y, z } = new Vector3().fromBufferAttribute(points, i);
+            const off = placeOf(mesh, x, y, z).sub(placeOf(hand));
+            const along = off.dot(way);
+            if (along < hem - 0.014 || along > hem - 0.003) continue;
+            found.push(off.addScaledVector(way, -along).length());
+          }
+        });
+        return found;
+      };
+      const [sleeve, glove] = [thickness(forearm), thickness(hand)];
+      assert.ok(sleeve.length > 5 && glove.length > 5, name);
+      const room = Math.min(...glove) - Math.max(...sleeve);
+      assert.ok(room > 0, `${name}: ${(room * 1000).toFixed(1)} mm`);
+    });
+    // The driver's hands move four times as far as the front wheels.
+    const lock = 4 * spec.steering.max_angle;
+    for (const share of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) {
+      turnSteeringWheel(parts, share * lock);
+      parts.car.updateMatrixWorld(true);
+      parts.arms.forEach(({ forearm, hand }, index) => {
+        const end = reachOf(forearm, new Vector3(0, 0, 1));
+        const away = placeOf(forearm, 0, 0, end).distanceTo(placeOf(hand));
+        const inside = (hems[index] ?? 0) - away;
+        const said = `${name} at ${share} of full lock: ${inside.toFixed(3)} m`;
+        // Far enough in not to show, and not so far that it comes out of the palm.
+        assert.ok(inside > 0.008 && inside < 0.04, said);
+      });
+    }
   }
 });
 

@@ -37,8 +37,10 @@ export interface CarParts {
 export interface Arm {
   forearm: Object3D;
   hand: Object3D;
-  /** Length of the forearm as it was made, m. */
+  /** From the elbow to the hand as they were made, m. */
   length: number;
+  /** From the elbow to where the sleeve ends, inside the glove, m. */
+  sleeve: number;
 }
 
 /** What the wheels have to be called in a model, in the order of the physics. */
@@ -183,9 +185,25 @@ function armsIn(model: Object3D): Arm[] {
     const hand = model.getObjectByName(`Hand_${side}`);
     if (!forearm?.parent || !hand) return [];
     const length = reachOf(forearm, hand).length();
+    const end = new Box3();
+    for (const { geometry } of meshesIn(forearm)) {
+      geometry.computeBoundingBox();
+      if (geometry.boundingBox) end.union(geometry.boundingBox);
+    }
+    const sleeve = end.max.z;
     // Any file can use these names, for things that aren't arms.
-    return length > 0.05 ? [{ forearm, hand, length }] : [];
+    return length > 0.05 && sleeve > 0.05 && Number.isFinite(sleeve)
+      ? [{ forearm, hand, length, sleeve }]
+      : [];
   });
+}
+
+function meshesIn(root: Object3D): Mesh[] {
+  const meshes: Mesh[] = [];
+  root.traverse((part) => {
+    if (part instanceof Mesh) meshes.push(part);
+  });
+  return meshes;
 }
 
 /** From a forearm's elbow to its hand, in the axes the forearm is placed in. */
@@ -200,9 +218,11 @@ export function turnSteeringWheel(
   angle: number,
 ) {
   steeringWheel.rotation.z = angle;
-  for (const { forearm, hand, length } of arms) {
+  for (const { forearm, hand, length, sleeve } of arms) {
     const reach = reachOf(forearm, hand);
-    forearm.scale.z = reach.length() / length;
+    // Only the sleeve stretches. The glove doesn't, so what it covers has to stay
+    // as long as it is, or the sleeve would come out of it.
+    forearm.scale.z = (reach.length() - (length - sleeve)) / sleeve;
     forearm.quaternion.setFromUnitVectors(ALONG, reach.normalize());
     bendWrist(hand, forearm.getWorldPosition(new Vector3()));
   }

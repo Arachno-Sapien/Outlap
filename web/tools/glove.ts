@@ -344,6 +344,8 @@ export function sleeve(length: number, radius: number): BufferGeometry {
   const [corners, index]: number[][] = [[], []];
   for (let i = 0; i <= steps; i++) {
     const share = i / steps;
+    // The end goes into the glove, so it is thinner and smooth there.
+    const tucked = ease(0.84, 0.93, share);
     // Wider at the elbow, and closed there.
     const wide =
       radius *
@@ -356,7 +358,7 @@ export function sleeve(length: number, radius: number): BufferGeometry {
         (0.35 + 0.65 * Math.abs(share - 0.45) * 2) *
         (Math.sin(slant) * (0.6 + 0.4 * Math.sin(2 * turn + share * 9)) +
           0.35 * Math.sin(slant * 2.3 + 2 * turn));
-      const out = wide + 0.0021 * folds;
+      const out = wide * (1 - 0.2 * tucked) + 0.0021 * folds * (1 - tucked);
       corners?.push(
         out * Math.cos(turn),
         out * Math.sin(turn),
