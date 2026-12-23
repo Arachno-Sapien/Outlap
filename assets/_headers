@@ -1,0 +1,4 @@
+# Read by Cloudflare. These names change with what is in the files, so browsers
+# can keep them. Everything else is checked for changes on every visit.
+/assets/*
+  Cache-Control: public, max-age=31556952, immutable

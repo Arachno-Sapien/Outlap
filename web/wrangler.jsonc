@@ -1,0 +1,6 @@
+// Puts the built game online as a Cloudflare Worker with nothing but files.
+{
+  "name": "outlap",
+  "compatibility_date": "2026-12-23",
+  "assets": { "directory": "./dist" }
+}
