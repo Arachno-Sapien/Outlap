@@ -98,6 +98,11 @@ export function fitModel(model: Object3D, spec: CarSpec): CarParts {
   const { radius, width } = spec.tyres;
   const { front, rear, wheels: places } = layoutOf(spec);
   const car = new Group();
+  // The spec has one size for all four wheels. A model can have bigger ones at
+  // the back, and they stay bigger by as much.
+  const usual = (axis: "x" | "y" | "z") =>
+    found.reduce((sum, { size }) => sum + size[axis], 0) / 4;
+  const [wide, high, long] = [usual("x"), usual("y"), usual("z")];
   const wheels = found.map(({ wheel, size }, index) => {
     const [x, y] = places[index] ?? [0, 0];
     // Out of the body, so that it doesn't lean with it.
@@ -106,10 +111,11 @@ export function fitModel(model: Object3D, spec: CarSpec): CarParts {
     const spin = turned(wheel);
     // Across the tyre is x in glTF.
     spin.children[0]?.scale.multiply(
-      new Vector3(width / size.x, (2 * radius) / size.y, (2 * radius) / size.z),
+      new Vector3(width / wide, (2 * radius) / high, (2 * radius) / long),
     );
     const steer = new Group();
-    steer.position.set(x, y, radius);
+    // Whatever its size, it stands on the ground.
+    steer.position.set(x, y, (radius * size.y) / high);
     // Spinning has to happen in our axes, outside the turn from glTF's.
     const axle = new Group();
     axle.add(spin);
