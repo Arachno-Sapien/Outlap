@@ -33,6 +33,17 @@ This is a public portfolio project. Someone reading the repo should be able to f
 
 At the end of each phase, have a read-only subagent with fresh context review the whole phase before calling it done.
 
+## Publishing
+
+The live game is https://outlap-game.pages.dev. Pushing to GitHub doesn't change it, so whenever `main` is pushed, publish it straight afterwards without asking again. Pushing itself still needs a yes. Pushes to other branches aren't published.
+
+1. Check that `main` is checked out, matches `origin/main` and has no uncommitted changes, so that only what was pushed goes live. If other work is in the way, build from a separate worktree.
+2. From `web/`: `npm run build`, then `npx --yes wrangler@4.177.0 pages deploy --branch main`. If the build fails, don't publish.
+3. Wait until the new files are served, which can take a minute, then open the live game and check that it starts and drives.
+4. Say that it was published, or why not. If Cloudflare asks for a sign-in, the user has to do that: `npx --yes wrangler@4.177.0 login --scopes account:read user:read workers_scripts:write pages:write`.
+
+If a push changed only documents, skip this and say so.
+
 ## Commands
 
 Once: install Rust through rustup and Node 22.18 or newer, then run `cargo install wasm-bindgen-cli --version 0.2.130 --locked`. That version has to match `wasm-bindgen` in `crates/wasm/Cargo.toml`.
