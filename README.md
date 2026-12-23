@@ -9,9 +9,9 @@
 
 Outlap is a browser racing game for Formula Student cars and go-karts. Bring the 3D model of your own car, set its specs and drive it. The specs change how the car handles.
 
-**What works today:** an original Formula Student car and two karts on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose from four motors and nine engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
+**What works today:** an original Formula Student car and two karts on Kari Motor Speedway and two kart tracks in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose from four motors and nine engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
 
-**What is only planned:** a kart track and a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
+**What is only planned:** a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
 ![A red car with a tall rear wing sliding left into the first corner of a sunny circuit, beside a low barrier with palm trees behind it. A timer reads 10.77 seconds, a map shows where the car is, and a dial says 47 km/h.](docs/driving.png)
 
@@ -61,11 +61,22 @@ In a race, menus make way once you set off, and come back when you stop or move 
 
 There are no recordings. [sound.ts](web/src/sound.ts) makes every sound from what the physics is doing: the motor's pitch from wheel speed and gearing, tyre squeal from slip and load, wind from the square of the speed. A combustion car idles, revs and drops with each change up. A kart's two-stroke fires twice as often, rasps once its exhaust pipe starts to help, and stumbles when you lift off. The volume is under Controls.
 
-## Kari Motor Speedway
+## The circuits
 
-The circuit near Coimbatore as it has been since its 2020 rebuild. [kari.json](tracks/kari.json) holds its shape, measured from satellite imagery (Esri World Imagery) by following both painted edge lines all the way round. It comes to 2220 m, and the FIA's list of circuits says 2.2 km. The kerbs, runoffs, pit lane, grid, barriers and buildings were read off the same picture.
+**Kari Motor Speedway** is the circuit near Coimbatore as it has been since its 2020 rebuild. [kari.json](tracks/kari.json) holds its shape, measured from satellite imagery (Esri World Imagery) by following both painted edge lines all the way round. It comes to 2220 m, and the FIA's list of circuits says 2.2 km. The kerbs, runoffs, pit lane, grid, barriers and buildings were read off the same picture.
 
-It isn't exact in every way. The ground is flat, while the real one rises and falls, and the heights of walls and buildings are guesses. This project has no connection with the circuit or its owners.
+![Two pictures side by side: a superkart going round a hairpin lined with red and white tyres, and an electric kart crossing painted bands on the way into a bend lined with black and yellow ones.](docs/kart-tracks.jpg)
+
+**Meco Kartopia** and **Aruani Grid** are kart tracks in Bengaluru, measured the same way.
+
+| | Middle of the track | The circuit says | Width | Corners |
+|---|---|---|---|---|
+| [Meco Kartopia](tracks/meco.json) | 1143 m | 1.2 km | 7.2 m | 12, with hairpins at 2, 4, 5, 9 and 10 |
+| [Aruani Grid](tracks/aruani.json) | 896 m | 1 km | 9 m | 14, 5 to the right and 9 to the left |
+
+The order of the corners was checked against a lap of Meco described by its record holder, and against the map Aruani publishes. Both circuits give a longer lap than the middle of the track, and neither says how it was measured.
+
+None of the three is exact in every way. The ground is flat, while the real ones rise and fall, and the heights of walls and buildings are guesses. At the kart tracks, the painted edges are right to within about a metre, but some of the tyre walls and floodlights are our own guess. This project has no connection with the circuits or their owners.
 
 ## The karts
 
@@ -167,8 +178,8 @@ The frame rate has been measured on one laptop with Intel UHD graphics: 144 fps 
 - `crates/wasm`: a thin layer that lets the browser call the physics.
 - `web`: drawing, input, tracks, timing and the pages, in TypeScript and Three.js. Start with [main.ts](web/src/main.ts).
 - `tracks`: circuits measured from real ones.
-- `cars`: the specs of the two default cars, one electric and one combustion.
-- `assets`: the logo and the 3D model of the car.
+- `cars`: the specs of the default cars and karts, electric and combustion.
+- `assets`: the logo and the 3D models.
 
 To test the physics, from the top folder:
 

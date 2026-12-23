@@ -26,6 +26,8 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Steering keys and sticks ask for a slip angle, not a wheel angle | Full lock on a key press just ploughs on. A held key or a full stick turns the front wheels to where they grip best, and at rest they follow the way the car is moving, which catches slides. Keys also ease off the pedals when a tyre slides, but gamepad triggers don't. All of this happens before `step()`, so a replay only needs the controls. |
 | A steering wheel gets no steering help | The driver's hands do that job. Every wheel numbers its controls differently, so the player moves each one once. There is no force feedback because browsers have no standard way to drive the motor. |
 | Real circuits are measured, not drawn by eye | `tracks/kari.json` follows both painted edges of Kari Motor Speedway on satellite imagery, every 2 m. It comes to 2220 m against the FIA's 2.2 km. OpenStreetMap still has the layout from before the 2020 rebuild. |
+| The kart tracks are two real ones | The plan was one. Meco Kartopia and Aruani Grid were both clear enough on satellite imagery to measure like Kari, and they drive differently: long straights and hairpins against wide, flowing bends. Their corners match a published description and a published map, and tests hold them to it. |
+| What a circuit needs is all in its file | The pit lane, the grid, the size of the land and the colours of the kerbs were written into the code for Kari. Now another circuit is one more JSON file. |
 | Barriers and grass sit beside `step()`, not inside it | The contract stays as agreed. `step()` moves the car as if it were alone, then `Car::collide` takes it back out of a wall. Grass is the same car with less grip, by how many wheels are on it, so it doesn't pull to one side. |
 | Menus are panels that float, and step aside while driving | Everything at once left no room for the view. Each can be pinned, moved or closed, and H hides them all. |
 | The game is four pages: Home, Car, Track, Race | Starting on the track left people to find everything else in menus. Each page does one job, with Back and Next, and the page is in the address so the browser's Back button works. They share one 3D view, so nothing loads in between. |
@@ -154,7 +156,7 @@ Done when no single build wins every event.
 - [x] An electric kart and a superkart to look at, and the player's own from a file
 - [x] Motors of 4.8, 10 and 20 kW, and two-strokes of 60, 100, 125 and 250 cc
 - [x] Sounds of their own. Listened to in December 2026, which led to one fix at the start of the electric kart
-- [ ] One kart track
+- [x] Two kart tracks: Meco Kartopia and Aruani Grid, both in Bengaluru
 
 ### Later
 
