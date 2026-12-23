@@ -9,9 +9,9 @@
 
 Outlap is a browser racing game for Formula Student cars and go-karts. Bring the 3D model of your own car, set its specs and drive it. The specs change how the car handles.
 
-**What works today:** an original Formula Student car on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose an electric motor or one of five engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
+**What works today:** an original Formula Student car and two karts on Kari Motor Speedway in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. Choose from four motors and nine engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
 
-**What is only planned:** a kart and a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
+**What is only planned:** a kart track and a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
 ![A red car with a tall rear wing sliding left into the first corner of a sunny circuit, beside a low barrier with palm trees behind it. A timer reads 10.77 seconds, a map shows where the car is, and a dial says 47 km/h.](docs/driving.png)
 
@@ -59,13 +59,21 @@ In a race, menus make way once you set off, and come back when you stop or move 
 
 ## Sound
 
-There are no recordings. [sound.ts](web/src/sound.ts) makes every sound from what the physics is doing: the motor's pitch from wheel speed and gearing, tyre squeal from slip and load, wind from the square of the speed. A combustion car idles, revs and drops with each change up. The volume is under Controls.
+There are no recordings. [sound.ts](web/src/sound.ts) makes every sound from what the physics is doing: the motor's pitch from wheel speed and gearing, tyre squeal from slip and load, wind from the square of the speed. A combustion car idles, revs and drops with each change up. A kart's two-stroke fires twice as often, rasps once its exhaust pipe starts to help, and stumbles when you lift off. The volume is under Controls.
 
 ## Kari Motor Speedway
 
 The circuit near Coimbatore as it has been since its 2020 rebuild. [kari.json](tracks/kari.json) holds its shape, measured from satellite imagery (Esri World Imagery) by following both painted edge lines all the way round. It comes to 2220 m, and the FIA's list of circuits says 2.2 km. The kerbs, runoffs, pit lane, grid, barriers and buildings were read off the same picture.
 
 It isn't exact in every way. The ground is flat, while the real one rises and falls, and the heights of walls and buildings are guesses. This project has no connection with the circuit or its owners.
+
+## The karts
+
+![An amber electric kart with an angular nose and two fans at the back, next to a blue superkart with full bodywork, a rear wing and two fat exhaust pipes.](docs/karts.jpg)
+
+The **electric kart** has a choice of motors from 4.8 to 20 kW. The **superkart** runs on two-strokes, from 60 cc up to a 250 cc twin that reaches 230 km/h. Both are our own designs, built by [make-karts.ts](web/tools/make-karts.ts). After changing it, run `npm run karts` from `web`.
+
+A kart isn't a small car. It has no differential, so both rear wheels turn together and it would rather go straight on. What makes it turn is the steering, which lifts the inside rear wheel off the road. In the game that means a gentle push does little at low speed, and a firm one bites. The tests in [kart.rs](crates/physics/tests/kart.rs) check the load on each wheel against a published kart model, and the speeds against the real things.
 
 ## Bring your own car
 

@@ -31,6 +31,9 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | The game is four pages: Home, Car, Track, Race | Starting on the track left people to find everything else in menus. Each page does one job, with Back and Next, and the page is in the address so the browser's Back button works. They share one 3D view, so nothing loads in between. |
 | Engines are described by type and size, and only set `CarSpec` values | Same reason as the made-up names. An engine brings its torque curve, gearbox and weight. The number of cylinders is only used for the sound, so it stays out of the contract. |
 | Sound is made from the physics, not from recordings | Pitch comes from wheel speed and gearing, and tyre noise from slip and load, so any car a player sets up sounds like itself. There are no files to download or license. |
+| Karts use the same spec, with a class of their own | `CarSpec` had a class for karts from the start. In the physics it means one solid rear axle, no springs but the frame, and steering that lifts the inside rear wheel. Checked against a published model of a gearbox kart: every wheel load is within 3 kg. |
+| The karts are original designs | They take after an angular electric road-kart and a 250 cc superkart, without the makers' names, badges or exact shapes. Those are trademarks, like the parts. |
+| Kart sounds are made too, not recorded | A recording belongs to whoever made it. A two-stroke fires on every turn, rings in its exhaust pipe and stumbles off the throttle. The electric kart has a chirping inverter and fans that take a while to spin up. |
 | Cones and timing stay outside the physics | A cone is too light to slow the car. Runs are worked out from the car's path, so a server that re-runs the physics can re-time the lap too. |
 | Runs are timed by the nose, to a fraction of a step | That is what a light gate sees. Rounding to whole steps could be 4 ms out, and times are shown to 1 ms. |
 | Players bring their own tracks, drawn in the game or from a cone file | Drawing needs no other software. Driverless teams already have cone files. |
@@ -147,7 +150,10 @@ Done when no single build wins every event.
 
 ### Phase 5: kart
 
-- [ ] Its own model: solid rear axle, no suspension, inside rear wheel lifts in corners
+- [x] Its own physics: solid rear axle, no suspension, inside rear wheel lifts in corners
+- [x] An electric kart and a superkart to look at, and the player's own from a file
+- [x] Motors of 4.8, 10 and 20 kW, and two-strokes of 60, 100, 125 and 250 cc
+- [x] Sounds of their own. Measured, but still to be judged by ear
 - [ ] One kart track
 
 ### Later
