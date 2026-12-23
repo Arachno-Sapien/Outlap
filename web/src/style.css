@@ -59,12 +59,25 @@ header p {
   outline-offset: 2px;
 }
 
-#loading {
+#loading,
+#dropped {
   position: fixed;
   inset: 0;
   display: grid;
   place-items: center;
   background: var(--tarmac);
+}
+
+#dropped {
+  display: none;
+  gap: 1rem;
+  align-content: center;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+[data-dropped] #dropped {
+  display: grid;
 }
 
 /* Laid out like the car seen from above. */

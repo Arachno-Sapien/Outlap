@@ -7,6 +7,20 @@
     <link rel="icon" type="image/svg+xml" href="/brand/outlap-icon-dark.svg" />
     <link rel="stylesheet" href="/src/style.css" />
     <title>Outlap</title>
+    <script>
+      // The rest of the game can't say that it didn't arrive, so this does.
+      const page = document.documentElement;
+      addEventListener(
+        "error",
+        ({ target }) => {
+          if (target instanceof HTMLScriptElement) page.dataset.dropped = "";
+        },
+        true,
+      );
+      addEventListener("online", () => {
+        if ("dropped" in page.dataset) location.reload();
+      });
+    </script>
   </head>
   <body>
     <canvas
@@ -16,6 +30,13 @@
     ></canvas>
 
     <p id="loading">Loading the car…</p>
+    <div id="dropped" role="alert">
+      <p>
+        The game didn't finish downloading. Check your connection, then try
+        again.
+      </p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </div>
 
     <main id="page-home" class="page" tabindex="-1" hidden>
       <h1><img src="/brand/outlap-road-dark.svg" alt="Outlap" height="64" /></h1>

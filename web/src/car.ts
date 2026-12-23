@@ -14,6 +14,7 @@ import {
   Vector3,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { retry } from "./retry.ts";
 import { overhangOf } from "./run.ts";
 import type { CarSpec } from "./spec.ts";
 
@@ -51,7 +52,7 @@ export const FROM_GLTF = new Matrix4().set(
 );
 
 export async function loadModel(url: string): Promise<Object3D> {
-  const { scene } = await new GLTFLoader().loadAsync(url);
+  const { scene } = await retry(() => new GLTFLoader().loadAsync(url));
   return scene;
 }
 

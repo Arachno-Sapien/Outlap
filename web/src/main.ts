@@ -14,6 +14,7 @@ import { Minimap } from "./minimap.ts";
 import { mountPages } from "./pages.ts";
 import { Dash, Panel } from "./panel.ts";
 import { Panels } from "./panels.ts";
+import { DownloadError, retry } from "./retry.ts";
 import { RunPanel } from "./run-panel.ts";
 import type { Store } from "./saved-list.ts";
 import { TrackScene } from "./scene.ts";
@@ -40,6 +41,12 @@ function find<T extends HTMLElement>(id: string): T {
 
 const loading = find("loading");
 
+/** Downloads the physics. An old browser can't run it, however often it tries. */
+function startPhysics() {
+  if (typeof WebAssembly === "undefined") throw new Error("no WebAssembly");
+  return retry(() => init());
+}
+
 try {
   const [model] = await Promise.all([
     // A box car drives just as well, so a missing model is no reason to stop.
@@ -47,7 +54,7 @@ try {
       console.warn("Driving a box car, because the model didn't load.", error);
       return undefined;
     }),
-    init(),
+    startPhysics(),
   ]);
   const scene = new TrackScene(find<HTMLCanvasElement>("view"), model);
 
@@ -457,6 +464,11 @@ try {
   pages.start();
   loading.remove();
 } catch (error) {
+  // The page itself has the words for this, for when not even this code came.
+  if (error instanceof DownloadError) {
+    document.documentElement.dataset.dropped = "";
+    throw error;
+  }
   loading.textContent =
     "Outlap could not start. It needs WebGL and WebAssembly, so try a newer browser, or turn on hardware acceleration in this one.";
   throw error;
