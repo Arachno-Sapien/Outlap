@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromLink, isLink, toLink } from "../src/link.ts";
 import type { OwnTrack } from "../src/own-tracks.ts";
-import { FIRST_CAR } from "../src/stock-cars.ts";
+import type { CarSpec } from "../src/spec.ts";
+import { FIRST_CAR, STOCK_CARS, stockFor } from "../src/stock-cars.ts";
 import { checkSpec } from "../src/wasm/outlap_wasm.js";
 import { seeded, spec } from "./drive.ts";
 
@@ -99,4 +100,56 @@ test("a short link can't unpack into something enormous", async () => {
   const before = process.memoryUsage().arrayBuffers;
   assert.equal(await fromLink(hash, isValid), undefined);
   assert.ok(process.memoryUsage().arrayBuffers - before < 20_000_000);
+});
+
+test("a link says which car it is for, whatever was changed on it", async () => {
+  for (const car of STOCK_CARS) {
+    for (const kind of car.kinds) {
+      // Nothing about it still looks like the car it started from.
+      const mine: CarSpec = {
+        ...car.usual[kind],
+        name: "Mine",
+        chassis: {
+          ...spec.chassis,
+          mass: 1111,
+          wheelbase: 2.55,
+        },
+      };
+      const shared = { spec: mine, look: car.look, car: car.id };
+      const link = await toLink(shared, PAGE);
+      const back = await fromLink(hashOf(link), isValid);
+      assert.deepEqual(back, { ...shared, track: undefined });
+      assert.equal(stockFor(mine, back?.car), car, car.name);
+    }
+  }
+});
+
+test("a link from before the road cars still opens the car it was for", async () => {
+  // Made by the version that was online then, from a superkart.
+  const old =
+    "#take=1.RVLBruIwDPyVld_VqpK2AV4_Y68IVaZ1waIkrBNgq6f--yotsJfIHo-dyTg_EG_cQfMDD9YowUNjETxdGRr4TeKnXz1NgNCNFCM0cCFNOT1TjBJz43UplJVBeJ6ZxyNFhsYW1iEkpe7SDhp8WqDyDSmTvkndqT2znM4JGlOUG4SF3z4_WF0iTPRsxbMmIWiq-k3SMI5tTDIMnrMMU2w3M0KalBdxXbjewt33_5Ur9XJfmLZGeEqfzkuyyyOlS6sHxQ5hDNS3kX2UJA9J00IrZwRiDXl4r3RqSZlyJWvqw9MPQTv-oNu30E9pfdCMcFS68MvBv-2r5kpj3i1HoUWnczNCTMwq_vTmkz-N66wZoZdhYGWfhMZMGEN3gcbOCLfwZE1K4jOeplvea_cAhBT0z53b7q4Phma_t6beYr094N5aY9CZJdoZdK5wOS7dFt1mjavKoKtyVNsaq93hgHBi0lYpSYjQ7MuidJhttEWdjyUz32iK790BYRBPY9ur5MsrBB4G6YR9t7j8Xc1z9j9csupj6Cdo4MuW9eboIHuhcsvWwddQDZYJEHpOJOOKDRuyFcyvv7auXmD-Bw";
+  const back = await fromLink(old, isValid);
+  assert.ok(back);
+  assert.equal(back.spec.name, "Rainy day");
+  assert.equal(back.track, "kari");
+  assert.ok(!("car" in back));
+  assert.equal(stockFor(back.spec, back.car).id, "superkart");
+});
+
+test("a link for a car that isn't one of ours brings nothing", async () => {
+  const pack = async (car: unknown) =>
+    hashOf(
+      await toLink(
+        { spec, look: USUAL_LOOK, car } as Parameters<typeof toLink>[0],
+        PAGE,
+      ),
+    );
+  for (const car of ["", "Tarn", "__proto__", 3, null, ["tarn"], {}]) {
+    assert.equal(await fromLink(await pack(car), isValid), undefined);
+  }
+  // One of ours, but not one that this set-up can be for. It opens, and the
+  // set-up goes with a car of its own kind.
+  const back = await fromLink(await pack("tarn"), isValid);
+  assert.ok(back);
+  assert.equal(stockFor(back.spec, back.car), FIRST_CAR);
 });

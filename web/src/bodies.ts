@@ -49,6 +49,11 @@ export async function mountBodies(options: Options) {
   let own: OwnCar | undefined;
   /** The one of the game's cars that is in use, or was before that. */
   let stock = FIRST_CAR;
+  /**
+   * The id of the car that the set-up in use was made for, if that is another
+   * one. That is so for a moment, when a saved set-up has just been loaded.
+   */
+  let meantFor: string | undefined;
   /** How each of the game's cars was set up when it was last used. */
   const setUps = new Map<string, CarSpec>();
   const setUpOf = (car: StockCar) =>
@@ -162,6 +167,7 @@ export async function mountBodies(options: Options) {
   function wear(car: OwnCar | StockCar, body: Object3D | undefined) {
     if ("made" in car) own = car;
     else [own, stock] = [undefined, car];
+    meantFor = undefined;
     scene.setModel(body);
     const usual = own ? usualFor(own.made.class) : stock.usual;
     defaults.ev = own ? sizedLike(usual.ev, own) : usual.ev;
@@ -169,12 +175,12 @@ export async function mountBodies(options: Options) {
     show();
   }
 
-  /**
-   * Remembers a set-up with the car it was made for. That can be another one than
-   * the car in use, for a moment, when a saved set-up has just been loaded.
-   */
+  /** The one of the game's cars that the set-up in use was made for. */
+  const wantedBy = (spec: CarSpec) => stockFor(spec, meantFor ?? stock.id);
+
+  /** Remembers a set-up with the car it was made for. */
   function fileAway(spec: CarSpec) {
-    setUps.set(stockFor(spec).id, spec);
+    setUps.set(wantedBy(spec).id, spec);
   }
 
   /** Changes to another car, by its id. False if that didn't work. */
@@ -201,14 +207,16 @@ export async function mountBodies(options: Options) {
   }
 
   /**
-   * Changes to the one of the game's cars that this set-up was made for. Gives
-   * back an undo, or nothing if that car didn't load.
+   * Changes to the one of the game's cars that this set-up was made for. `made`
+   * is its id, if that is known. Otherwise the car in use stays, if it is of the
+   * right kind. Gives back an undo, or nothing if that car didn't load.
    */
   async function useStock(
     spec: CarSpec,
+    made = own ? undefined : stock.id,
   ): Promise<(() => Promise<void>) | undefined> {
     const [before, id] = [options.current(), own?.id ?? stock.id];
-    const wanted = stockFor(spec);
+    const wanted = stockFor(spec, made);
     const kept = setUps.get(wanted.id);
     if (!(await choose(wanted.id))) return undefined;
     const replaced = options.current();
@@ -333,7 +341,7 @@ export async function mountBodies(options: Options) {
     // Storage is blocked, or holds something else.
   }
   for (const [id, spec] of Object.entries(last?.setUps ?? {})) {
-    if (isValid(spec) && stockFor(spec as CarSpec).id === id) {
+    if (isValid(spec) && stockFor(spec as CarSpec, id).id === id) {
       setUps.set(id, spec as CarSpec);
     }
   }
@@ -367,13 +375,18 @@ export async function mountBodies(options: Options) {
     get stock(): StockCar | undefined {
       return own ? undefined : stock;
     },
+    /** What can be put in the car in use. */
+    get kinds(): StockCar["kinds"] {
+      if (!own) return stock.kinds;
+      return own.made.class === "road" ? ["cv"] : ["ev", "cv"];
+    },
     /**
      * How the car to start with is set up, if this knows better than what was
      * last in use. Another tab may have been set up since, with another car.
      */
     get start(): CarSpec | undefined {
       if (own) return own.spec;
-      const isOther = isLost || stockFor(options.current()) !== stock;
+      const isOther = isLost || wantedBy(options.current()) !== stock;
       return isOther ? setUpOf(stock) : setUps.get(stock.id);
     },
     useStock,
@@ -383,20 +396,24 @@ export async function mountBodies(options: Options) {
      */
     async follow() {
       const spec = options.current();
-      const wanted = stockFor(spec);
+      const wanted = wantedBy(spec);
       if (own || wanted === stock) return;
-      if (await useStock(spec)) {
+      if (await useStock(spec, wanted.id)) {
         say(`Changed to ${wanted.name}, the car ${spec.name} was made for.`);
       } else {
         options.onCar(setUpOf(stock));
       }
     },
-    /** Keeps how the car in use is set up. */
-    keep(spec: CarSpec) {
+    /**
+     * Keeps how the car in use is set up. `made` is the id of the car it was made
+     * for, if that is another one.
+     */
+    keep(spec: CarSpec, made?: string) {
       if (own) {
         cars.setUp(own.id, spec);
         return;
       }
+      meantFor = made;
       fileAway(spec);
       remember();
     },

@@ -4,7 +4,7 @@ import { mountBodies } from "./bodies.ts";
 import { loadModel } from "./car.ts";
 import { CarStore } from "./car-store.ts";
 import { explainControls, mountControlsPage } from "./controls-page.ts";
-import { engineIn, motorIn } from "./engines.ts";
+import { engineIn, engineLike, motorIn } from "./engines.ts";
 import { Game } from "./game.ts";
 import { mountGarage } from "./garage.ts";
 import { mountGraphics, Pace } from "./graphics.ts";
@@ -126,8 +126,9 @@ try {
     },
   });
   if (bodies.start) setups.setCurrent(bodies.start);
-  setups.onChange = (spec) => bodies.keep(spec);
-  const kinds = () => bodies.stock?.kinds ?? ["ev", "cv"];
+  setups.onChange = (spec, car) => bodies.keep(spec, car);
+  setups.carInUse = () => bodies.stock?.id;
+  const kinds = () => bodies.kinds;
   const settings = mountSettings(dialog, {
     setups,
     defaults,
@@ -189,8 +190,8 @@ try {
     document.body.classList.toggle("has-nitro", spec.nitro !== undefined);
     explain();
     sound.tune({
-      // An engine of the player's own is taken for a common one of its class.
-      cylinders: engineIn(spec)?.cylinders ?? (spec.class === "kart" ? 2 : 4),
+      // One that was altered still sounds like the one it was made from.
+      cylinders: engineLike(spec)?.cylinders,
       motors: motorIn(spec)?.count,
     });
   };
@@ -248,7 +249,11 @@ try {
     usualLook: () => bodies.stock?.look,
     kinds,
     link: linkButton("Copy a link to this set-up", () => ({
-      shared: { spec: setups.current, look: garage.look },
+      shared: {
+        spec: setups.current,
+        look: garage.look,
+        car: bodies.stock?.id,
+      },
       said: !bodies.stock
         ? "It has the set-up, but not your 3D model. To share that, save it to a file and send it."
         : "It has the set-up and the colours.",
@@ -269,6 +274,7 @@ try {
         shared: {
           spec: setups.current,
           look: garage.look,
+          car: bodies.stock?.id,
           track: chosen(),
         },
         said: "It has the track, the set-up and the colours.",
@@ -460,20 +466,24 @@ try {
     root: find("received"),
     isValid,
     describe: ({ spec, track }) => {
-      const drive = (motorIn(spec) ?? engineIn(spec))?.name.toLowerCase();
-      const what = spec.class === "kart" ? "A kart" : "A set-up";
+      const drive = (motorIn(spec) ?? engineIn(spec))?.name;
+      const what = {
+        formula: "A set-up",
+        kart: "A kart",
+        road: "A road car",
+      }[spec.class];
       const own = typeof track === "object";
       const name = own
         ? track.name
         : TRACKS.find(({ id }) => id === track)?.name;
       return [
-        `${what}: ${spec.name}, ${drive ?? "tuned by a player"}, ${spec.chassis.mass.toFixed(0)} kg`,
+        `${what}: ${spec.name}, ${drive ? drive.charAt(0).toLowerCase() + drive.slice(1) : "tuned by a player"}, ${spec.chassis.mass.toFixed(0)} kg`,
         ...(name ? [`A track: ${name}${own ? ", made by a player" : ""}`] : []),
       ];
     },
-    onTake: async ({ spec, look, track }) => {
+    onTake: async ({ spec, look, car: made, track }) => {
       const before = tracks.chosen();
-      const undoCar = await bodies.useStock(spec);
+      const undoCar = await bodies.useStock(spec, made);
       if (!undoCar) return undefined;
       // Undoing puts the colours back on the car that they were taken from.
       const [car, colours] = [bodies.stock?.id ?? "", garage.look];

@@ -291,3 +291,125 @@ test("switching powertrain and back keeps the values typed for each", () => {
   draft.edit("powertrain.type", "cv");
   assert.equal(readPath(draft.spec, "powertrain.final_drive"), 8);
 });
+
+const road = load("road-perigee");
+const roadDraft = (spec = road) =>
+  new Draft(spec, { ev: road, cv: road }, check);
+const NITRO = ["nitro", "nitro.boost", "nitro.duration"];
+const REVERSE = "powertrain.reverse_ratio";
+
+test("every value in the road cars can be adjusted, and put back", () => {
+  const adjustable = new Set(FIELDS.map((field) => field.path));
+  for (const name of ["road-tarn", "road-bulwark", "road-perigee"]) {
+    const car = load(name);
+    for (const path of paths(car)) {
+      assert.ok(adjustable.has(path) || path === "version", path);
+    }
+    const draft = new Draft(car, { ev: car, cv: car }, check);
+    for (const { path, control } of FIELDS) {
+      if (typeof control === "object" || !draft.isUsed(path)) continue;
+      const before = draft.text(path);
+      draft.edit(path, `${before}1`);
+      assert.ok(draft.isChanged(path), path);
+      draft.edit(path, before);
+      assert.equal(draft.isChanged(path), false, path);
+    }
+    assert.equal(JSON.stringify(draft.spec), JSON.stringify(car));
+  }
+});
+
+test("nitro is shown in percent and seconds", () => {
+  assert.equal(field("nitro.boost").format(0.35), "35");
+  assert.equal(field("nitro.boost").parse("40"), 0.4);
+  assert.equal(field("nitro.duration").format(5), "5");
+  const draft = roadDraft();
+  draft.edit("nitro.boost", "900");
+  assert.equal(draft.problems.get("nitro.boost"), "Must be from 0 to 200%.");
+  draft.edit("nitro.duration", "0");
+  assert.equal(
+    draft.problems.get("nitro.duration"),
+    "Must be from 0.5 to 60 s.",
+  );
+  assert.deepEqual(draft.spec.nitro, road.nitro);
+});
+
+test("nitro and reverse can be taken out of a road car and put back in", () => {
+  const draft = roadDraft();
+  assert.equal(draft.text("nitro"), "fitted");
+  draft.edit("nitro.boost", "50");
+  assert.ok(draft.isChanged("nitro.boost"));
+  assert.ok(!draft.isChanged("nitro"), "it still has nitro");
+  draft.edit("nitro.duration", "lots");
+  assert.equal(draft.problems.size, 1);
+
+  draft.edit("nitro", "");
+  assert.ok(!("nitro" in draft.spec));
+  assert.ok(draft.isChanged("nitro"));
+  assert.equal(draft.text("nitro"), "");
+  assert.deepEqual(
+    NITRO.map((path) => draft.isUsed(path)),
+    [true, false, false],
+  );
+  assert.equal(draft.problems.size, 0, "nothing hidden is left to put right");
+  assert.ok(isValid(draft.spec));
+
+  draft.edit(REVERSE, "");
+  assert.ok(!("reverse_ratio" in draft.spec.powertrain));
+  assert.ok(draft.isUsed(REVERSE), "or it could never be put back");
+  assert.ok(isValid(draft.spec));
+
+  draft.edit("nitro", "fitted");
+  draft.edit(
+    REVERSE,
+    draft.recommended.powertrain.reverse_ratio?.toString() ?? "",
+  );
+  assert.deepEqual(draft.spec, road);
+  assert.ok(NITRO.every((path) => draft.isUsed(path)));
+
+  // A car that never had any gets a usual amount.
+  const { nitro: _, ...plain } = road;
+  const bare = new Draft(plain, { ev: plain, cv: plain }, check);
+  assert.ok(!bare.isChanged("nitro") && !bare.isUsed("nitro.boost"));
+  bare.edit("nitro", "fitted");
+  assert.ok(bare.isChanged("nitro") && isValid(bare.spec));
+  assert.ok((bare.spec.nitro?.boost ?? 0) > 0);
+});
+
+test("formula cars and karts aren't offered nitro or reverse", () => {
+  for (const name of ["reference-ev", "reference-cv", "kart-ev", "kart-cv"]) {
+    const car = load(name);
+    const draft = new Draft(car, { ev: car, cv: car }, check);
+    for (const path of [REVERSE, ...NITRO]) {
+      assert.ok(!draft.isUsed(path), `${path} in ${name}`);
+    }
+  }
+  // One that has it all the same, from a link, can be rid of it.
+  const odd = new Draft(
+    { ...ev, nitro: { boost: 1, duration: 9 } },
+    { ev, cv },
+    check,
+  );
+  assert.ok(isValid(odd.spec) && odd.isUsed("nitro"));
+  odd.edit("nitro", "");
+  assert.deepEqual(odd.spec, ev);
+  assert.ok(!odd.isUsed("nitro"));
+});
+
+test("a car that becomes a road car gets an engine, and can go back", () => {
+  const draft = draftOf(ev);
+  draft.edit("powertrain.gear_ratio", "4.2");
+  assert.ok(draft.isUsed("powertrain.type"));
+  draft.edit("class", "road");
+  assert.equal(draft.spec.class, "road");
+  assert.equal(draft.spec.powertrain.type, "cv");
+  assert.ok(!draft.isUsed("powertrain.type"), "nothing to choose from");
+  assert.ok([REVERSE, "nitro"].every((path) => draft.isUsed(path)));
+  assert.ok(isValid(draft.spec));
+  // Half-typed, and out of sight once it is a formula car again.
+  draft.edit(REVERSE, "3,1");
+  assert.equal(draft.problems.size, 1);
+  draft.edit("class", "formula");
+  assert.equal(draft.problems.size, 0);
+  draft.edit("powertrain.type", "ev");
+  assert.deepEqual(draft.spec, withPath(ev, "powertrain.gear_ratio", 4.2));
+});

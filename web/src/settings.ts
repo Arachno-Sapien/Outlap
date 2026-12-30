@@ -39,6 +39,8 @@ export function mountSettings(
 ): Settings {
   const edit = (spec: CarSpec) => new Draft(spec, defaults, check);
   let draft = edit(setups.current);
+  /** The id of the car it was made for, if that is another one than is in use. */
+  let car: string | undefined;
   let rows = new Map<string, ReturnType<typeof makeRow>>();
 
   const picker = make("select", { id: "setup" });
@@ -92,10 +94,10 @@ export function mountSettings(
     say(stored ? done : `${done} ${NOT_STORED}`, onUndo);
   }
 
-  /** Puts another car on the page. */
-  function show(next: Draft): boolean {
-    draft = next;
-    const stored = setups.setCurrent(draft.spec);
+  /** Puts another set-up on the page, made for another car if that is given. */
+  function show(next: Draft, madeFor?: string): boolean {
+    [draft, car] = [next, madeFor];
+    const stored = setups.setCurrent(draft.spec, car);
     draw();
     return stored;
   }
@@ -107,14 +109,10 @@ export function mountSettings(
     sheet.replaceChildren(
       ...GROUPS.map(({ title, fields }) => {
         const shown = fields.filter(
-          // A motor has no gearbox and an engine has no battery limit.
-          // A kart has a solid axle in place of a differential.
           ({ path }) =>
             (path !== "class" || !isStock()) &&
             (path !== "powertrain.type" || kinds().length > 1) &&
-            (path !== "differential.lock" || draft.spec.class !== "kart") &&
-            (!path.startsWith("powertrain.") ||
-              readPath(draft.recommended, path) !== undefined),
+            draft.isUsed(path),
         );
         return make(
           "section",
@@ -137,11 +135,12 @@ export function mountSettings(
   function change(field: Field, text: string) {
     say("");
     draft.edit(field.path, text);
-    if (!same(draft.spec, setups.current) && !setups.setCurrent(draft.spec)) {
+    const isNew = !same(draft.spec, setups.current);
+    if (isNew && !setups.setCurrent(draft.spec, car)) {
       say(`Changed. ${NOT_STORED}`);
     }
-    // Another kind of car or powertrain has other fields.
-    if (field.path === "powertrain.type" || field.path === "class") draw();
+    // Another kind of car or powertrain has other fields, and so has nitro.
+    if (typeof field.control === "object") draw();
     else update();
   }
 
@@ -196,16 +195,23 @@ export function mountSettings(
   picker.addEventListener("change", () => {
     const chosen = find(picker.value);
     if (!chosen) return;
-    const before = draft;
-    report(`Loaded ${chosen.name}.`, show(edit(chosen)), () => show(before));
+    const [before, itsCar] = [draft, car];
+    const madeFor = isDefault(chosen.name)
+      ? undefined
+      : setups.carOf(chosen.name);
+    report(`Loaded ${chosen.name}.`, show(edit(chosen), madeFor), () =>
+      show(before, itsCar),
+    );
   });
 
   reset.addEventListener("click", () => {
-    const before = draft;
+    const [before, itsCar] = [draft, car];
     const kept =
       setups.saved.length > 0 ? " Your saved setups are still here." : "";
     const stored = show(edit(draft.recommended));
-    report(`Reset to ${draft.spec.name}.${kept}`, stored, () => show(before));
+    report(`Reset to ${draft.spec.name}.${kept}`, stored, () =>
+      show(before, itsCar),
+    );
   });
 
   remove.addEventListener("click", () => {
@@ -236,12 +242,15 @@ export function mountSettings(
       return;
     }
     const replaced = setups.saved.find((other) => other.name === name);
+    const wasFor = setups.carOf(name);
     const spec = withPath(draft.spec, "name", name);
     const stored = setups.save(spec);
-    show(edit(spec));
+    setups.setCarOf(name, car ?? setups.carInUse());
+    show(edit(spec), car);
     report(replaced ? `Saved ${name} again.` : `Saved ${name}.`, stored, () => {
       if (replaced) setups.save(replaced);
       else setups.remove(name);
+      setups.setCarOf(name, wasFor);
       update();
     });
   });
@@ -276,7 +285,7 @@ export function mountSettings(
   return {
     isReady,
     discard() {
-      draft = edit(setups.current);
+      [draft, car] = [edit(setups.current), undefined];
       draw();
       say("");
     },
@@ -336,12 +345,13 @@ function makeRow(field: Field, text: string, onEdit: (text: string) => void) {
   }
 
   function describeDefault(usual: unknown): string {
-    if (usual === undefined) return "Default: estimated";
+    if (usual === undefined) return `Default: ${field.blank ?? "none"}`;
     if (field.control === "lines") return "Changed from the default";
+    const text = field.format(usual);
     const shown =
       typeof field.control === "object"
-        ? field.control.options.find(([value]) => value === usual)?.[1]
-        : field.format(usual);
+        ? field.control.options.find(([value]) => value === text)?.[1]
+        : text;
     return `Default: ${withUnit(shown ?? "", field)}`;
   }
 

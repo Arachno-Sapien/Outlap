@@ -1,16 +1,18 @@
 // What the car sounds like. There are no recordings: every sound is worked out
 // from what the physics is doing, and made from plain tones and noise.
 import type { CarState } from "./car-state.ts";
-import type { Controls } from "./controls.ts";
+import { type Controls, isBoosting } from "./controls.ts";
 import { make } from "./make.ts";
 import type { Store } from "./saved-list.ts";
 import type { CarSpec } from "./spec.ts";
 
 /** What drives a car, as far as it can be heard. */
-export type Voice = "ev" | "cv" | "kart-ev" | "kart-cv";
+export type Voice = "ev" | "cv" | "kart-ev" | "kart-cv" | "road";
 
-export const voiceOf = (spec: CarSpec): Voice =>
-  spec.class === "kart" ? `kart-${spec.powertrain.type}` : spec.powertrain.type;
+export function voiceOf({ class: kind, powertrain }: CarSpec): Voice {
+  if (kind === "kart") return `kart-${powertrain.type}`;
+  return kind === "road" && powertrain.type === "cv" ? "road" : powertrain.type;
+}
 
 /** How loud each sound is, 0 to 1, and how high the motor turns. */
 export interface Levels {
@@ -25,6 +27,8 @@ export interface Levels {
   roll: number;
   wind: number;
   grass: number;
+  /** 1 while nitro flows into the engine. */
+  nitro: number;
 }
 
 const clamp = (value: number, low = 0, high = 1) =>
@@ -35,33 +39,44 @@ const IDLE = 150;
 const BITE = 420;
 /** Two-strokes won't tick over slowly, and are held near full song to start. */
 const KART_IDLE = 300;
+/** Big engines tick over at about 900 rpm, and pull well from 3,000. */
+const ROAD_IDLE = 95;
+const ROAD_BITE = 310;
 
 export function levelsOf(
   car: CarState,
-  { throttle }: Pick<Controls, "throttle">,
+  { throttle, nitro = false }: Pick<Controls, "throttle"> & Partial<Controls>,
   spec: CarSpec,
   peakSlip: number,
   wheelsOnGrass = 0,
 ): Levels {
-  const { type, gear_ratios, final_drive, gear_ratio, torque_curve } =
+  const { type, gear_ratios, reverse_ratio, final_drive, gear_ratio } =
     spec.powertrain;
+  const { torque_curve } = spec.powertrain;
   const [, , rearLeft, rearRight] = car.wheels;
   const axle = Math.abs((rearLeft?.speed ?? 0) + (rearRight?.speed ?? 0)) / 2;
   const isEngine = type === "cv";
+  const inGear = car.gear < 0 ? reverse_ratio : gear_ratios?.[car.gear - 1];
   const ratio = isEngine
-    ? (gear_ratios?.[car.gear - 1] ?? 1) * (final_drive ?? 1)
+    ? (inGear ?? 1) * (final_drive ?? 1)
     : (gear_ratio ?? 1);
-  const isTwoStroke = voiceOf(spec) === "kart-cv";
+  const voice = voiceOf(spec);
+  const isTwoStroke = voice === "kart-cv";
+  const isRoad = voice === "road";
   const [idle, bite] = isTwoStroke
     ? [KART_IDLE, 0.62 * (torque_curve?.[0]?.[0] ?? KART_IDLE)]
-    : [IDLE, BITE];
+    : isRoad
+      ? [ROAD_IDLE, ROAD_BITE]
+      : [IDLE, BITE];
   // An engine can't turn slower than idle, so the clutch slips to begin with.
   const least = isEngine ? idle + throttle * (bite - idle) : 0;
   // The clutch of a kart grabs more and more, so its engine climbs all the way
-  // and doesn't sit on one note until the wheels have caught up.
-  const speed = isTwoStroke
-    ? Math.cbrt((axle * ratio) ** 3 + least ** 3)
-    : Math.max(axle * ratio, least);
+  // and doesn't sit on one note until the wheels have caught up. A road car has
+  // such a long first gear that it would sit there for a second.
+  const speed =
+    isTwoStroke || isRoad
+      ? Math.cbrt((axle * ratio) ** 3 + least ** 3)
+      : Math.max(axle * ratio, least);
   const turns = speed / (2 * Math.PI);
   // The pipe is as long as it takes for its echo to arrive just in time at the
   // speed where the engine gives the most power. Well below that it does nothing.
@@ -77,12 +92,16 @@ export function levelsOf(
     : 0;
 
   const onTarmac = 1 - wheelsOnGrass / 4;
+  // What a tyre carries when it is well pressed down, N. A road car is so heavy
+  // that all of its tyres would count as that all the time.
+  const firm =
+    spec.class === "road" ? (1.5 * 9.81 * spec.chassis.mass) / 4 : 1100;
   const squeal = car.wheels.reduce((sum, wheel) => {
     const slip = Math.hypot(wheel.slipRatio, Math.tan(wheel.slipAngle));
     // Tyres start to sing just before they grip best, and howl past it.
     const sliding = clamp((slip / peakSlip - 0.75) / 0.9);
     // Rubber only makes a noise if it is pressed down and moves over the road.
-    const pressed = clamp(wheel.load / 1100, 0, 1.4);
+    const pressed = clamp(wheel.load / firm, 0, 1.4);
     const speed = Math.max(
       car.speed,
       Math.abs(wheel.speed) * spec.tyres.radius,
@@ -99,6 +118,7 @@ export function levelsOf(
     // The noise of wind grows with the square of the speed.
     wind: clamp((car.speed / 42) ** 2),
     grass: clamp(car.speed / 12) * (wheelsOnGrass / 4),
+    nitro: isBoosting(spec, { throttle, nitro }, car) ? 1 : 0,
   };
 }
 
@@ -142,6 +162,65 @@ const VOICES = {
   ],
 } as const;
 
+/** What makes the engine of one road car sound unlike another. */
+interface Exhaust {
+  /**
+   * How loud each cylinder is in the exhaust, in the order they fire, which they
+   * all do once in two turns. Silence where it isn't their turn.
+   */
+  bangs: number[];
+  /** How loud the whole engine is, to be level with the others. */
+  loud: number;
+  /** Where its pipes ring, Hz, idling and flat out. */
+  ring: [idling: number, flat: number];
+  ringing: number;
+  /** How much gets through above its deep notes. */
+  bright: number;
+  /** How much it shakes when it is left alone. */
+  shake: number;
+  turbo: boolean;
+}
+
+/** One bang after another, evenly, and a turbo to blow through. */
+const FOUR: Exhaust = {
+  bangs: [1, 0.86, 1.05, 0.93],
+  loud: 1.15,
+  ring: [420, 1000],
+  ringing: 1.1,
+  bright: 13,
+  shake: 0.25,
+  turbo: true,
+};
+/**
+ * Every quarter turn one of the eight fires, but never in turns between left and
+ * right. From behind, the nearer pipe goes bang, and then waits for one, two or
+ * three quarters. That is the burble.
+ */
+const EIGHT: Exhaust = {
+  bangs: [1, 0.35, 0.4, 0.95, 0.35, 1.05, 0.9, 0.4],
+  loud: 1,
+  ring: [180, 480],
+  ringing: 0.9,
+  bright: 8,
+  shake: 0.5,
+  turbo: false,
+};
+/** Ten small bangs as even as they come, so close together that they sing. */
+const TEN: Exhaust = {
+  bangs: [1, 0.9, 1, 0.9, 1, 0.9, 1, 0.9, 1, 0.9],
+  loud: 0.78,
+  ring: [600, 1900],
+  ringing: 1.6,
+  bright: 15,
+  shake: 0.12,
+  turbo: false,
+};
+const exhaustOf = (cylinders: number) =>
+  cylinders >= 10 ? TEN : cylinders >= 8 ? EIGHT : FOUR;
+
+/** Time for a turbo to get up to speed and to run down, s. */
+const TURBO_LAG = 0.35;
+
 const mix = (from: number, to: number, share: number) =>
   from + (to - from) * share;
 
@@ -162,8 +241,8 @@ type Follow = (param: AudioParam, value: number, seconds?: number) => void;
 interface MotorSound {
   out: GainNode;
   loudness(levels: Levels): number;
-  /** Called every frame while it is the one that is heard. */
-  set(levels: Levels, tuning: Tuned, follow: Follow): void;
+  /** Called every frame while it is the one that is heard. `at` is the time, s. */
+  set(levels: Levels, tuning: Tuned, follow: Follow, at: number): void;
   /** Called while it isn't, if turning `out` down is not enough. */
   hush?(follow: Follow): void;
 }
@@ -174,7 +253,10 @@ export class Sound {
   readonly #master: GainNode;
   readonly #noise: AudioBuffer;
   readonly #motors: Record<Voice, MotorSound>;
-  readonly #hiss: Record<"squeal" | "roll" | "wind" | "grass", GainNode>;
+  readonly #hiss: Record<
+    "squeal" | "roll" | "wind" | "grass" | "nitro",
+    GainNode
+  >;
   readonly #squealTones: BiquadFilterNode[];
   #volume = 1;
   #cylinders = 4;
@@ -218,6 +300,7 @@ export class Sound {
       cv: this.#carMotor("cv"),
       "kart-ev": this.#kartMotor(),
       "kart-cv": this.#twoStroke(),
+      road: this.#roadEngine(),
     };
     this.#squealTones = [880, 1310].map((hz) =>
       this.#filter("bandpass", hz, 9),
@@ -229,6 +312,11 @@ export class Sound {
       grass: this.#hissing(
         this.#filter("lowpass", 130),
         this.#filter("bandpass", 1900, 0.7),
+      ),
+      // Gas from a bottle, through a small nozzle.
+      nitro: this.#hissing(
+        this.#filter("bandpass", 3400, 1.2),
+        this.#filter("bandpass", 6800, 0.9),
       ),
     };
   }
@@ -258,7 +346,7 @@ export class Sound {
     for (const [name, motor] of Object.entries(this.#motors)) {
       const isOn = name === voice;
       follow(motor.out.gain, isOn ? motor.loudness(levels) : 0);
-      if (isOn) motor.set(levels, tuning, follow);
+      if (isOn) motor.set(levels, tuning, follow, at);
       else motor.hush?.(follow);
     }
     follow(this.#hiss.squeal.gain, 3 * levels.squeal ** 1.3);
@@ -271,6 +359,7 @@ export class Sound {
     follow(this.#hiss.roll.gain, 0.5 * levels.roll);
     follow(this.#hiss.wind.gain, 0.42 * levels.wind);
     follow(this.#hiss.grass.gain, 0.7 * levels.grass);
+    follow(this.#hiss.nitro.gain, 0.17 * levels.nitro);
   }
 
   /** A thump against a barrier, 0 to 1. */
@@ -490,6 +579,83 @@ export class Sound {
     };
   }
 
+  /**
+   * The engine of a road car. It is one wave that is as long as two turns, with a
+   * bang in it for every cylinder. Where the bangs are and how loud each one is
+   * makes it burble or sing, and the rest is what pipes do to that.
+   */
+  #roadEngine(): MotorSound {
+    const out = this.#silent();
+    const level = this.#context.createGain();
+    level.connect(out).connect(this.#master);
+    const shaper = this.#bender(3.4);
+    const bangs = this.#tone("sine", 1, shaper);
+
+    // Left alone, no bang is quite like the one before. Noise turns the engine up
+    // and down, slowly enough to be heard as shaking.
+    const gate = this.#context.createGain();
+    const shaking = this.#hissThrough(this.#filter("lowpass", 9, 0.7));
+    shaking.connect(gate.gain);
+    shaper.connect(gate);
+    const body = this.#filter("lowpass", 300, 0.8);
+    const pipe = this.#filter("bandpass", 600, 2);
+    const ringing = this.#context.createGain();
+    gate.connect(body).connect(level);
+    gate.connect(pipe).connect(ringing).connect(level);
+    // The air it draws in.
+    const intake = this.#filter("bandpass", 700, 0.8);
+    const air = this.#hissThrough(intake);
+    air.connect(level);
+
+    const whistle = this.#tone("sine", 0, this.#master);
+    let exhaust: Exhaust | undefined;
+    /** How fast the turbo turns, 0 to 1, and when that was. */
+    let [spool, before] = [0, 0];
+    let isOpen = false;
+    return {
+      out,
+      loudness: ({ load }) => 0.38 + 0.57 * load,
+      hush: (follow) => {
+        spool = 0;
+        follow(whistle.level.gain, 0);
+      },
+      set: ({ turns, load, nitro }, { cylinders }, follow, at) => {
+        const now = exhaustOf(cylinders);
+        if (now !== exhaust) {
+          exhaust = now;
+          bangs.source.setPeriodicWave(this.#firing(now.bangs));
+        }
+        const { loud, ring, bright } = now;
+        follow(level.gain, loud);
+        follow(bangs.source.frequency, turns / 2);
+        // Flat out at about 8,000 rpm.
+        const revs = clamp(turns / 135);
+        const open = 0.35 + 0.65 * load + 0.25 * nitro;
+        follow(body.frequency, 260 + bright * turns * open);
+        follow(pipe.frequency, mix(...ring, revs));
+        follow(ringing.gain, now.ringing * open);
+        follow(shaking.gain, 4 * now.shake * (1 - load) * (1 - 0.7 * revs));
+        follow(intake.frequency, 500 + 1300 * revs);
+        follow(air.gain, 0.5 * load * revs);
+
+        const passed = clamp(at - before, 0, 0.1);
+        before = at;
+        const wanted = now.turbo ? load * clamp(turns / 60) : 0;
+        spool += (wanted - spool) * (1 - Math.exp(-passed / TURBO_LAG));
+        follow(whistle.source.frequency, 1800 + 3900 * spool);
+        follow(whistle.level.gain, 0.05 * spool ** 2 * load);
+        // The throttle shuts, and the air that was on its way in has to go
+        // somewhere. It starts late enough to be heard after the engine.
+        if (isOpen && load < 0.3 && spool > 0.3) {
+          const sigh = this.#hissingFrom("bandpass", 1500);
+          this.#strike(sigh, 1.4 * spool, 0.6, at + 0.05);
+          spool *= 0.4;
+        }
+        isOpen = load > 0.3;
+      },
+    };
+  }
+
   #silent(): GainNode {
     const gain = this.#context.createGain();
     gain.gain.value = 0;
@@ -512,6 +678,23 @@ export class Sound {
       n === 0 ? 0 : n ** -0.7,
     );
     return this.#context.createPeriodicWave(real, new Float32Array(notes));
+  }
+
+  /** Bangs one after another, each as loud as it says, and all over again. */
+  #firing(bangs: number[]): PeriodicWave {
+    const notes = 256;
+    const [real, imag] = [new Float32Array(notes), new Float32Array(notes)];
+    // Each bang is a short pulse, which has a bit of every note in it. Bangs at
+    // even times cancel out all the notes that don't fit between them.
+    for (let n = 1; n < notes; n++) {
+      bangs.forEach((loud, i) => {
+        const angle = (2 * Math.PI * n * i) / bangs.length;
+        const share = loud * n ** -0.7;
+        real[n] = (real[n] ?? 0) + share * Math.cos(angle);
+        imag[n] = (imag[n] ?? 0) + share * Math.sin(angle);
+      });
+    }
+    return this.#context.createPeriodicWave(real, imag);
   }
 
   /** An endless tone, on its way into `into`. */

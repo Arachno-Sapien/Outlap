@@ -10,7 +10,7 @@ import type { Demand } from "../src/controls.ts";
 import { knockOf, levelsOf, voiceOf } from "../src/sound.ts";
 import type { CarSpec } from "../src/spec.ts";
 import { peakSlip, Sim } from "../src/wasm/outlap_wasm.js";
-import { box, Drive, spec } from "./drive.ts";
+import { box, Drive, ROAD_CARS, spec } from "./drive.ts";
 
 const cv = cvSpec as CarSpec;
 const listen = (drive: Drive, grass = 0) =>
@@ -138,4 +138,116 @@ test("a two-stroke climbs from the line and comes on the pipe near its best", ()
   }
   // The limiter is at 13,500 rpm.
   assert.ok(last * 60 > 13_000 && last * 60 < 14_000, `${last * 60} rpm`);
+});
+
+const listenTo = (car: CarSpec, drive: Drive, grass = 0) =>
+  levelsOf(drive.state, drive.controls, car, peakSlip(), grass);
+
+test("road cars sound like road cars, unless someone made theirs electric", () => {
+  assert.deepEqual(ROAD_CARS.map(voiceOf), ["road", "road", "road"]);
+  const electric = { ...spec, class: "road" } as CarSpec;
+  assert.equal(voiceOf(electric), "ev");
+});
+
+test("the engine of a road car climbs from idle to its limit in every gear", () => {
+  for (const car of ROAD_CARS) {
+    const drive = new Drive(car);
+    const at = (throttle: number) =>
+      levelsOf(drive.state, { throttle }, car, peakSlip()).turns * 60;
+    assert.ok(at(0) > 700 && at(0) < 1200, `${at(0)} rpm idling`);
+    assert.ok(at(1) > 2 * at(0), "revs up for the start");
+    const limit =
+      ((car.powertrain.torque_curve?.at(-1)?.[0] ?? 0) * 60) / 6.283;
+    drive.hold({ throttle: 1 }, 1);
+    let last = at(1);
+    drive.hold({ throttle: 1 }, 8);
+    assert.ok(at(1) > last, "climbs");
+    assert.ok(at(1) > 0.97 * limit && at(1) < 1.03 * limit, `${at(1)} rpm`);
+    last = at(1);
+    drive.gear = 2;
+    drive.hold({ throttle: 1 }, 0.3);
+    assert.ok(at(1) < 0.9 * last, "drops when it changes up");
+  }
+});
+
+test("in reverse the note follows the reverse gear", () => {
+  for (const car of ROAD_CARS) {
+    const drive = new Drive(car);
+    drive.gear = -1;
+    drive.hold({ throttle: 1 }, 2);
+    assert.equal(drive.state.gear, -1);
+    assert.ok(drive.state.forward < -5, `${drive.state.forward} m/s`);
+    const { reverse_ratio = 0, final_drive = 0 } = car.powertrain;
+    const [, , left, right] = drive.state.wheels;
+    const axle = Math.abs((left?.speed ?? 0) + (right?.speed ?? 0)) / 2;
+    const wanted = (axle * reverse_ratio * final_drive) / (2 * Math.PI);
+    const { turns } = listenTo(car, drive);
+    assert.ok(turns > 40, `${turns} turns a second`);
+    assert.ok(Math.abs(turns / wanted - 1) < 0.05, `${turns}, not ${wanted}`);
+  }
+});
+
+test("nitro hisses only while it really flows", () => {
+  const [car] = ROAD_CARS as [CarSpec];
+  const drive = new Drive(car);
+  const hiss = () => listenTo(car, drive).nitro;
+  drive.step({ nitro: true });
+  assert.equal(hiss(), 0, "off the throttle");
+  drive.hold({ throttle: 1 }, 1);
+  assert.equal(hiss(), 0, "without the button");
+  drive.hold({ throttle: 1, nitro: true }, 1);
+  assert.equal(hiss(), 1);
+  drive.hold({ throttle: 1, nitro: true }, 5);
+  assert.equal(drive.state.nitro, 0);
+  assert.equal(hiss(), 0, "with an empty bottle");
+  drive.hold({ throttle: 1 }, 3);
+  drive.hold({ throttle: 1, nitro: true }, 0.1);
+  assert.equal(hiss(), 1, "after it has filled up a little");
+
+  const backwards = new Drive(car);
+  backwards.gear = -1;
+  backwards.hold({ throttle: 1, nitro: true }, 1);
+  assert.equal(listenTo(car, backwards).nitro, 0, "in reverse");
+  // The bottle of a car without nitro always counts as full.
+  const plain = new Drive();
+  plain.hold({ throttle: 1, nitro: true }, 1);
+  assert.equal(plain.state.nitro, 1);
+  assert.equal(listen(plain).nitro, 0, "in a car without");
+});
+
+test("a road car's levels stay in range, and it only squeals when it slides", () => {
+  for (const car of ROAD_CARS) {
+    const cruising = new Drive(car);
+    cruising.hold({ throttle: 0.2, keyboard: false }, 3);
+    assert.ok(listenTo(car, cruising).squeal < 0.02, "cruising");
+    // As loud in a slide as any other car, and no louder on the way there.
+    const slide = new Drive(car);
+    slide.hold({ throttle: 1 }, 1.2);
+    assert.ok(listenTo(car, slide).squeal < 0.5, "pulling away");
+    let loudest = 0;
+    for (let i = 0; i < 300; i++) {
+      slide.step({ steer: 1, throttle: 1, keyboard: false });
+      loudest = Math.max(loudest, listenTo(car, slide).squeal);
+    }
+    assert.ok(loudest > 0.6, `${loudest} in a slide`);
+
+    const drive = new Drive(car);
+    for (let i = 0; i < 6000; i++) {
+      drive.gear = i % 3000 > 2600 ? -1 : 1 + (Math.floor(i / 200) % 6);
+      const before = drive.state;
+      drive.step({
+        throttle: i % 700 < 400 ? 1 : 0,
+        brake: i % 900 > 700 ? 1 : 0,
+        steer: Math.sin(i / 90),
+        nitro: i % 500 < 250,
+        keyboard: i % 2000 < 1000,
+      });
+      assert.equal(knockOf(before, drive.state), 0, "nothing to hit");
+      const { turns, ...levels } = listenTo(car, drive, i % 5);
+      assert.ok(Number.isFinite(turns) && turns > 0);
+      for (const [name, level] of Object.entries(levels)) {
+        assert.ok(level >= 0 && level <= 1, `${name} is ${level}`);
+      }
+    }
+  }
 });

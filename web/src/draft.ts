@@ -41,19 +41,47 @@ export class Draft {
 
   /** What a field should show. */
   text(path: string): string {
-    const value = readPath(this.spec, path);
-    return (
-      this.#held.get(path) ??
-      (value === undefined ? "" : fieldAt(path).format(value))
-    );
+    return this.#held.get(path) ?? shown(this.spec, path);
   }
 
   /** Whether a field differs from the recommended car. */
   isChanged(path: string): boolean {
+    // A choice has only changed if it now says something else. Having another
+    // amount of nitro is still having it.
+    const isChoice = typeof fieldAt(path).control === "object";
     const [value, usual] = [this.spec, this.recommended].map((spec) =>
-      JSON.stringify(readPath(spec, path)),
+      isChoice ? shown(spec, path) : JSON.stringify(readPath(spec, path)),
     );
     return this.#held.has(path) || value !== usual;
+  }
+
+  /**
+   * Whether a field means anything for this car. What only road cars come with
+   * is also shown for any other car that has it, so that it can be taken out.
+   */
+  isUsed(path: string): boolean {
+    const { class: kind, powertrain } = this.spec;
+    const has = readPath(this.spec, path) !== undefined;
+    switch (path) {
+      case "powertrain.type":
+        return kind !== "road";
+      case "differential.lock":
+        // A kart has a solid axle in its place.
+        return kind !== "kart";
+      case "powertrain.reverse_ratio":
+        return has || (kind === "road" && powertrain.type === "cv");
+      case "nitro":
+        return has || kind === "road";
+      case "nitro.boost":
+      case "nitro.duration":
+        return has;
+      default:
+        // A motor has no gearbox and an engine has no battery limit.
+        return (
+          !path.startsWith("powertrain.") ||
+          readPath(this.recommended, path) !== undefined
+        );
+    }
   }
 
   /** Takes in new text for one field. */
@@ -62,6 +90,11 @@ export class Draft {
       this.#switchPowertrain(text);
     } else {
       this.#held.set(path, text);
+      // Road cars have no electric version to switch to.
+      const { type } = this.spec.powertrain;
+      if (path === "class" && text === "road" && type !== "cv") {
+        this.#switchPowertrain("cv");
+      }
     }
     // One good value can make sense of another, such as the mass and the yaw
     // inertia, so try everything that is still waiting, together and in turn.
@@ -69,6 +102,10 @@ export class Draft {
     for (const waiting of [...this.#held.keys()]) {
       const problem = this.#apply([waiting]);
       if (problem) this.problems.set(waiting, problem);
+    }
+    // What is wrong with a part that has just been taken out no longer matters.
+    for (const waiting of this.#held.keys()) {
+      if (!this.isUsed(waiting)) this.#release(waiting);
     }
   }
 
@@ -113,6 +150,12 @@ export class Draft {
       ? usual
       : field.parse(text);
   }
+}
+
+/** What a field shows for a car. Blank for what the car doesn't have. */
+function shown(spec: CarSpec, path: string): string {
+  const value = readPath(spec, path);
+  return value === undefined ? "" : fieldAt(path).format(value);
 }
 
 function fieldAt(path: string): Field {

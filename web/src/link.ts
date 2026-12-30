@@ -5,10 +5,16 @@
 import { isLook, type Look } from "./look.ts";
 import { isOwnTrack, type OwnTrack, toTrack } from "./own-tracks.ts";
 import type { CarSpec } from "./spec.ts";
+import { STOCK_CARS } from "./stock-cars.ts";
 
 export interface Shared {
   spec: CarSpec;
   look: Look;
+  /**
+   * The id of the one of the game's cars that it was made for. Older links don't
+   * say, and neither do links from a player's own car.
+   */
+  car?: string | undefined;
   /** The player's own track, or the id of one that comes with the game. */
   track?: OwnTrack | string;
 }
@@ -42,10 +48,12 @@ async function pass(
 
 /** Undefined if it would be too long to send. */
 export async function toLink(
-  { spec, look, track }: Shared,
+  { spec, look, car, track }: Shared,
   page: string,
 ): Promise<string | undefined> {
-  const text = new TextEncoder().encode(JSON.stringify({ spec, look, track }));
+  const text = new TextEncoder().encode(
+    JSON.stringify({ spec, look, car, track }),
+  );
   const packed = await pass(text, new CompressionStream("deflate-raw"));
   const letters = btoa(String.fromCharCode(...packed))
     .replaceAll("+", "-")
@@ -68,13 +76,17 @@ export async function fromLink(
       .replaceAll("_", "/");
     const packed = Uint8Array.from(atob(letters), (c) => c.charCodeAt(0));
     const text = await pass(packed, new DecompressionStream("deflate-raw"));
-    const { spec, look, track } = JSON.parse(new TextDecoder().decode(text));
+    const { spec, look, car, track } = JSON.parse(
+      new TextDecoder().decode(text),
+    );
     if (!isValid(spec) || !isLook(look)) return undefined;
+    const isOurs = STOCK_CARS.some(({ id }) => id === car);
+    if (car !== undefined && !isOurs) return undefined;
     // Only tracks that can be driven are ever put in a link.
     const isTrack =
       typeof track === "string" || (isOwnTrack(track) && toTrack(track));
     if (track !== undefined && !isTrack) return undefined;
-    return { spec, look, track };
+    return { spec, look, ...(isOurs && { car }), track };
   } catch {
     return undefined;
   }

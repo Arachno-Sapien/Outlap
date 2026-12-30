@@ -27,9 +27,9 @@ import {
   CarFileError,
   checkFile,
   DRAWN_TRIANGLES,
+  guessClass,
   guessWheelbase,
   isFitted,
-  isKartSized,
   meshOf,
   openFile,
   placesOf,
@@ -148,6 +148,7 @@ function fit(
     { id: "car-kind" },
     make("option", { value: "formula", textContent: "Formula car" }),
     make("option", { value: "kart", textContent: "Go-kart" }),
+    make("option", { value: "road", textContent: "Road car" }),
   );
   const usual = () => usualFor(kind.value as CarSpec["class"]);
   const { chassis } = usual();
@@ -229,7 +230,7 @@ function fit(
     row(
       "Kind",
       kind,
-      "A kart has a solid rear axle and no springs, so it drives differently.",
+      "A kart has a solid rear axle and no springs. A road car is softer, and comes with reverse and nitro.",
     ),
     row(
       "Wheelbase in metres",
@@ -272,8 +273,7 @@ function fit(
     if (isWhole(axles)) {
       const guess = guessWheelbase(axles, usual().chassis.wheelbase);
       if (!typed.has(wheelbase)) wheelbase.value = String(guess);
-      if (!typed.has(kind))
-        kind.value = isKartSized(axles, guess) ? "kart" : "formula";
+      if (!typed.has(kind)) kind.value = guessClass(axles, guess);
       suggestMass();
     }
     scene.showStage(stageFor(patches, dots, axles));

@@ -256,10 +256,18 @@ export function guessWheelbase({ front, rear }: Wheels, usual: number): number {
   return scale ? Number((apart * scale).toFixed(3)) : usual;
 }
 
-/** Karts are short, on wheels hardly bigger than a dinner plate. */
-export function isKartSized({ front, rear }: Wheels, wheelbase: number) {
+/** What kind of car it must be, going by its size. */
+export function guessClass(
+  { front, rear }: Wheels,
+  wheelbase: number,
+): CarSpec["class"] {
+  // Formula Student cars are 1.53 to about 1.75 m. The smallest road cars start
+  // a little above that.
+  if (wheelbase > 1.8) return "road";
+  // Karts are short, on wheels hardly bigger than a dinner plate.
   const scale = wheelbase / (front.x - rear.x);
-  return wheelbase < 1.4 && ((front.radius + rear.radius) / 2) * scale < 0.18;
+  const radius = ((front.radius + rear.radius) / 2) * scale;
+  return wheelbase < 1.4 && radius < 0.18 ? "kart" : "formula";
 }
 
 /** One wheel: its axle, its middle across the car, and which side it is on. */

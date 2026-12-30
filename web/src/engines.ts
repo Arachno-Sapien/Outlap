@@ -1,14 +1,15 @@
 // Engines to choose from.
 //
 // These are typical of their kind. None is a real make, and the numbers are
-// estimates. The cars' engines breathe through the 20 mm restrictor that the
-// event rules ask for. The karts' are two-strokes, as raced on long circuits.
+// estimates. The formula cars' engines breathe through the 20 mm restrictor that
+// the event rules ask for. The karts' are two-strokes, as raced on long circuits.
+// The road cars' have no rules to follow.
 import type { CarSpec } from "./spec.ts";
 
 export interface Engine {
   id: string;
   name: string;
-  /** Size in cc. The rules for cars allow 710. */
+  /** Size in cc. The rules for formula cars allow 710. */
   size: number;
   cylinders: number;
   /** With everything bolted to it, kg. */
@@ -222,7 +223,89 @@ export const KART_ENGINES: Engine[] = [
   },
 ];
 
-/** What the cars have. A motor and its battery weigh as much as an engine. */
+/** The first three are the ones in cars/road-*.json. */
+export const ROAD_ENGINES: Engine[] = [
+  {
+    id: "road-four-2000",
+    name: "2.0 litre turbo four",
+    size: 2000,
+    cylinders: 4,
+    mass: 150,
+    character: "The lightest. The turbo gives it all its pull early on.",
+    torque_curve: [
+      [314, 300],
+      [420, 330],
+      [524, 330],
+      [628, 325],
+      [733, 310],
+      [800, 285],
+      [859, 240],
+    ],
+    gear_ratios: [3.1, 2.15, 1.62, 1.28, 1.03, 0.85],
+    final_drive: 3.9,
+  },
+  {
+    id: "road-v8-4000",
+    name: "4.0 litre V8",
+    size: 4000,
+    cylinders: 8,
+    mass: 210,
+    character: "Built for racing. Strong everywhere, with a deep burble.",
+    torque_curve: [
+      [314, 430],
+      [419, 490],
+      [524, 520],
+      [628, 520],
+      [733, 510],
+      [817, 490],
+      [880, 430],
+    ],
+    gear_ratios: [2.9, 2.05, 1.6, 1.3, 1.08, 0.9],
+    final_drive: 3.6,
+  },
+  {
+    id: "road-v10-5200",
+    name: "5.2 litre V10",
+    size: 5200,
+    cylinders: 10,
+    mass: 240,
+    character: "The most power, and it howls all the way to 8,800 rpm.",
+    torque_curve: [
+      [314, 460],
+      [419, 520],
+      [524, 565],
+      [628, 585],
+      [733, 580],
+      [822, 570],
+      [869, 550],
+      [921, 480],
+    ],
+    gear_ratios: [2.95, 2.1, 1.62, 1.32, 1.1, 0.93],
+    final_drive: 3.45,
+  },
+  {
+    id: "road-v8-6200",
+    name: "6.2 litre V8",
+    size: 6200,
+    cylinders: 8,
+    mass: 255,
+    character:
+      "The most pull from low revs, and long gears. Also the heaviest.",
+    torque_curve: [
+      [209, 520],
+      [314, 590],
+      [419, 625],
+      [524, 620],
+      [597, 595],
+      [649, 555],
+      [691, 490],
+    ],
+    gear_ratios: [2.66, 1.8, 1.35, 1.08, 0.88, 0.74],
+    final_drive: 3.3,
+  },
+];
+
+/** What formula cars have. A motor and its battery weigh as much as an engine. */
 export const MOTORS: Motor[] = [
   {
     id: "motor-80",
@@ -291,10 +374,15 @@ export const KART_MOTORS: Motor[] = [
   },
 ];
 
-const isKart = (car: CarSpec) => car.class === "kart";
-export const enginesFor = (car: CarSpec) =>
-  isKart(car) ? KART_ENGINES : ENGINES;
-export const motorsFor = (car: CarSpec) => (isKart(car) ? KART_MOTORS : MOTORS);
+/** What there is to choose from for each class. No road car has a motor. */
+const ENGINES_FOR = {
+  formula: ENGINES,
+  kart: KART_ENGINES,
+  road: ROAD_ENGINES,
+};
+const MOTORS_FOR = { formula: MOTORS, kart: KART_MOTORS, road: [] };
+export const enginesFor = (car: CarSpec): Engine[] => ENGINES_FOR[car.class];
+export const motorsFor = (car: CarSpec): Motor[] => MOTORS_FOR[car.class];
 
 /** The most power an engine gives, W. */
 export const powerOf = ({ torque_curve }: Pick<Engine, "torque_curve">) =>
@@ -323,20 +411,40 @@ export function motorIn(car: CarSpec): Motor | undefined {
   );
 }
 
+/** The one of these that comes closest to some power, W. */
+const closest = <T>(all: T[], power: number, of: (one: T) => number) =>
+  all.toSorted((a, b) => Math.abs(of(a) - power) - Math.abs(of(b) - power))[0];
+
+/**
+ * Which engine a car has, or had before somebody altered it in the settings.
+ * Undefined for a motor.
+ */
+export function engineLike(car: CarSpec): Engine | undefined {
+  const { type, torque_curve, gear_ratios, final_drive } = car.powertrain;
+  if (type !== "cv") return undefined;
+  // One with another torque curve still has its own gearbox. If that was altered
+  // too, its power is the best clue.
+  const engines = enginesFor(car);
+  const gears = [gear_ratios, final_drive];
+  const power = powerOf({ torque_curve: torque_curve as [number, number][] });
+  return (
+    engineIn(car) ??
+    engines.find((one) => same([one.gear_ratios, one.final_drive], gears)) ??
+    closest(engines, power, powerOf)
+  );
+}
+
 /** What drives a car now, kg. */
 function massOfDrive(car: CarSpec): number {
-  const known = engineIn(car) ?? motorIn(car);
-  if (known) return known.mass;
-  // One that was altered in the settings counts as the usual one, because
-  // nothing says what it was.
-  const [engine, motor] = isKart(car)
-    ? [USUAL_KART_ENGINE, USUAL_KART_MOTOR]
-    : [USUAL_ENGINE, "motor-80"];
-  const usual =
-    car.powertrain.type === "cv"
-      ? enginesFor(car).find(({ id }) => id === engine)
-      : motorsFor(car).find(({ id }) => id === motor);
-  return usual?.mass ?? 0;
+  const drive =
+    engineLike(car) ??
+    motorIn(car) ??
+    closest(
+      motorsFor(car),
+      car.powertrain.power_limit ?? 0,
+      ({ power_limit }) => power_limit,
+    );
+  return drive?.mass ?? 0;
 }
 
 /** The same car with something else driving it. Other changes to it stay. */

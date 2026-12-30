@@ -21,6 +21,7 @@ import {
   buildCar,
   CarFileError,
   checkFile,
+  guessClass,
   guessWheelbase,
   isFitted,
   openFile,
@@ -34,6 +35,7 @@ import {
   thinOut,
   turnShapes,
 } from "../src/shapes.ts";
+import { usualFor } from "../src/stock-cars.ts";
 import { checkSpec } from "../src/wasm/outlap_wasm.js";
 import { KARTS, spec } from "./drive.ts";
 
@@ -250,6 +252,44 @@ test("a kart of any likely size and weight is let in", () => {
     }
     // The size it already is leaves it as hard to turn as it was.
     assert.deepEqual(resized(chassis, chassis), chassis);
+  }
+});
+
+test("a model as big as a road car is taken for one, and set up like one", () => {
+  const sizes: [ReturnType<typeof guessClass>, Partial<Rough>][] = [
+    ["formula", { base: 1.525 }],
+    ["formula", { base: 1.75, front: 0.26, rear: 0.26 }],
+    ["kart", { base: 1.05, track: 1.1, front: 0.13, rear: 0.14 }],
+    ["road", { base: 2.4, track: 1.5, front: 0.3, rear: 0.3 }],
+    // From a very small one to a very long one.
+    ["road", { base: 1.87, track: 1.35, front: 0.28, rear: 0.28 }],
+    ["road", { base: 3.2, track: 1.7, front: 0.36, rear: 0.37, width: 0.3 }],
+  ];
+  for (const [kind, size] of sizes) {
+    const found = find(crude(size));
+    assert.ok(found, `${kind} of ${size.base} m`);
+    const wheelbase = guessWheelbase(found.wheels, 1.55);
+    assert.equal(guessClass(found.wheels, wheelbase), kind, `${size.base} m`);
+    // The heaviest that anyone would drive on a track, and the lightest.
+    for (const mass of kind === "road" ? [650, 1300, 1950] : []) {
+      const usual = usualFor(kind).cv;
+      const answers = { name: "Mine", wheelbase, mass };
+      const mine = specFor(found.wheels, answers, usual);
+      assert.equal(checkSpec(JSON.stringify(mine)), undefined, `${mass} kg`);
+      assert.equal(mine.class, "road");
+      assert.equal(mine.chassis.wheelbase, wheelbase);
+      near(mine.tyres.radius, size.front ?? 0, 0.01, "tyre radius");
+      assert.deepEqual(mine.nitro, usual.nitro);
+      assert.deepEqual(mine.powertrain, usual.powertrain);
+      // A reset gives it back at its own size.
+      const again = sizedLike(usual, {
+        id: "",
+        name: "Mine",
+        made: mine,
+        spec,
+      });
+      assert.deepEqual(again, { ...mine, name: "Mine (engine)" });
+    }
   }
 });
 

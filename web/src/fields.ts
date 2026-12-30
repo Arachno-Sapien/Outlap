@@ -9,6 +9,8 @@ export interface Field {
   hint: string;
   unit: string;
   control: "number" | "text" | "lines" | { options: [string, string][] };
+  /** What it means to leave the value out, for one that can be. */
+  blank?: string;
   /** How much the arrow keys change a number, in the unit shown. */
   step?: number;
   format(value: unknown): string;
@@ -84,13 +86,29 @@ function choice(
   return { ...text(path, label, hint), control: { options } };
 }
 
-const yawInertia = number(
-  "chassis.yaw_inertia",
-  "Yaw inertia",
-  "kg·m²",
-  5,
-  "Resistance to spinning. Leave blank to have it estimated.",
-);
+/** A value that can be left out by leaving its box blank. */
+const optional = (field: Field, blank: string): Field => ({
+  ...field,
+  blank,
+  parse: (text) => (text.trim() === "" ? undefined : field.parse(text)),
+});
+
+/** Whether there is any. How much of it comes in two values of its own. */
+const nitro: Field = {
+  ...choice(
+    "nitro",
+    "Nitro",
+    "A bottle that gives more power while you hold its button.",
+    [
+      ["", "None"],
+      ["fitted", "Fitted"],
+    ],
+  ),
+  blank: "none",
+  format: () => "fitted",
+  // For a car whose recommended set-up has none to copy.
+  parse: (text) => (text === "" ? undefined : { boost: 0.35, duration: 5 }),
+};
 
 const torqueCurve: Field = {
   path: "powertrain.torque_curve",
@@ -139,10 +157,16 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
     title: "Car",
     fields: [
       text("name", "Name", "Setups are saved under this name."),
-      choice("class", "Class", "A kart has a solid rear axle and no springs.", [
-        ["formula", "Formula"],
-        ["kart", "Kart"],
-      ]),
+      choice(
+        "class",
+        "Class",
+        "A kart has a solid rear axle and no springs. A road car leans on softer ones, and always has an engine.",
+        [
+          ["formula", "Formula"],
+          ["kart", "Kart"],
+          ["road", "Road car"],
+        ],
+      ),
     ],
   },
   {
@@ -187,11 +211,16 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
         "Front roll stiffness",
         "More makes the car push wide, less frees the rear.",
       ),
-      {
-        ...yawInertia,
-        parse: (text) =>
-          text.trim() === "" ? undefined : yawInertia.parse(text),
-      },
+      optional(
+        number(
+          "chassis.yaw_inertia",
+          "Yaw inertia",
+          "kg·m²",
+          5,
+          "Resistance to spinning. Leave blank to have it estimated.",
+        ),
+        "estimated",
+      ),
     ],
   },
   {
@@ -248,6 +277,16 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
         "Motor turns for each wheel turn.",
       ),
       gearRatios,
+      optional(
+        number(
+          "powertrain.reverse_ratio",
+          "Reverse ratio",
+          "",
+          0.1,
+          "Leave blank for a car that can't reverse.",
+        ),
+        "none",
+      ),
       number(
         "powertrain.final_drive",
         "Final drive",
@@ -264,6 +303,15 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
         "differential.lock",
         "Differential lock",
         "Drive that can move to the slower rear wheel. 0 is open.",
+      ),
+      nitro,
+      share("nitro.boost", "Nitro boost", "Extra torque while it flows."),
+      number(
+        "nitro.duration",
+        "Nitro duration",
+        "s",
+        0.5,
+        "How long a full bottle lasts. It fills up again by itself.",
       ),
     ],
   },
@@ -325,7 +373,7 @@ type Tree = Record<string, unknown>;
 export function readPath(spec: CarSpec, path: string): unknown {
   return path
     .split(".")
-    .reduce<unknown>((node, key) => (node as Tree)[key], spec);
+    .reduce<unknown>((node, key) => (node as Tree | undefined)?.[key], spec);
 }
 
 /** A copy of the spec with one value changed, or taken out if `undefined`. */
@@ -334,7 +382,11 @@ export function withPath(spec: CarSpec, path: string, value: unknown): CarSpec {
   const keys = path.split(".");
   const last = keys.pop() as string;
   const parent = keys.reduce<Tree>(
-    (node, key) => node[key] as Tree,
+    (node, key) => {
+      // A car without nitro has nowhere to put how much of it there is.
+      node[key] ??= {};
+      return node[key] as Tree;
+    },
     copy as unknown as Tree,
   );
   if (value === undefined) delete parent[last];
