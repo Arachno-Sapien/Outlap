@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "Tarn",
+  "class": "road",
+  "chassis": {
+    "mass": 900,
+    "wheelbase": 2.4,
+    "track_front": 1.5,
+    "track_rear": 1.5,
+    "cg_height": 0.42,
+    "front_weight": 0.42,
+    "yaw_inertia": 1200,
+    "front_roll_stiffness": 0.56
+  },
+  "tyres": {
+    "compound": "track day",
+    "radius": 0.3,
+    "width": 0.225,
+    "friction": 1.72,
+    "load_sensitivity": 0.045
+  },
+  "aero": { "drag_area": 0.68, "downforce_area": 0.6, "front_downforce": 0.44 },
+  "brakes": { "max_force": 15500, "front_bias": 0.6 },
+  "steering": { "max_angle": 0.6 },
+  "differential": { "lock": 0.25 },
+  "powertrain": {
+    "type": "cv",
+    "torque_curve": [
+      [314, 300],
+      [420, 330],
+      [524, 330],
+      [628, 325],
+      [733, 310],
+      [800, 285],
+      [859, 240]
+    ],
+    "gear_ratios": [3.1, 2.15, 1.62, 1.28, 1.03, 0.85],
+    "reverse_ratio": 3.2,
+    "final_drive": 3.9,
+    "efficiency": 0.9
+  },
+  "nitro": { "boost": 0.4, "duration": 5 }
+}

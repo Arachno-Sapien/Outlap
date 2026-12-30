@@ -21,6 +21,7 @@ export function demandFromKeys(held: ReadonlySet<Action>): Demand {
     throttle: pressed("throttle"),
     brake: pressed("brake"),
     steer: pressed("left") - pressed("right"),
+    nitro: false,
     keyboard: true,
   };
 }
@@ -44,6 +45,7 @@ export function demandFromPad(
     // Sticks count right as positive, the physics left. The curve makes small
     // corrections easier.
     steer: pushed === 0 ? 0 : -Math.sign(stick) * pushed ** 1.5,
+    nitro: false,
     keyboard: false,
   };
 }

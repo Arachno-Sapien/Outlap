@@ -13,26 +13,43 @@ impl Powertrain {
         }
     }
 
-    /// Engine or motor turns for each turn of the wheels.
-    fn ratio(&self, gear: u8) -> f64 {
+    pub fn has_reverse(&self) -> bool {
+        matches!(self, Self::Cv { reverse_ratio: Some(_), .. })
+    }
+
+    /// The nearest gear there is to the one wanted. See `Inputs::gear`.
+    pub fn real_gear(&self, wanted: i8) -> i8 {
+        if wanted < 0 && self.has_reverse() {
+            return -1;
+        }
+        wanted.clamp(1, self.gear_count() as i8)
+    }
+
+    /// Engine or motor turns for each turn of the wheels, whichever way they go.
+    fn ratio(&self, gear: i8) -> f64 {
         match self {
-            Self::Cv { gear_ratios, final_drive, .. } => {
-                gear_ratios[usize::from(gear) - 1] * final_drive
+            Self::Cv { gear_ratios, reverse_ratio, final_drive, .. } => {
+                let forward = || gear_ratios[usize::from(gear.max(1).unsigned_abs()) - 1];
+                let in_gear = if gear < 0 { *reverse_ratio } else { None };
+                in_gear.unwrap_or_else(forward) * final_drive
             }
             Self::Ev { gear_ratio, .. } => *gear_ratio,
         }
     }
 
     /// Axle speed at the last point of the torque curve, rad/s. The drive never
-    /// turns the wheels faster than this.
-    pub fn axle_speed_limit(&self, gear: u8) -> f64 {
+    /// turns the wheels faster than this. Reverse turns them the other way, but
+    /// the limit is still counted as positive.
+    pub fn axle_speed_limit(&self, gear: i8) -> f64 {
         let (Self::Cv { torque_curve, .. } | Self::Ev { torque_curve, .. }) = self;
         torque_curve[torque_curve.len() - 1][0] / self.ratio(gear)
     }
 
     /// Torque on the rear axle, N m. `axle_speed` is the average speed of the
-    /// two rear wheels, rad/s. The rev limit is applied by the caller.
-    pub fn axle_torque(&self, throttle: f64, axle_speed: f64, gear: u8) -> f64 {
+    /// two rear wheels, rad/s. Both are positive in the direction that the gear
+    /// drives, so in reverse they are positive backwards. The rev limit is applied
+    /// by the caller.
+    pub fn axle_torque(&self, throttle: f64, axle_speed: f64, gear: i8) -> f64 {
         let ratio = self.ratio(gear);
         match self {
             Self::Cv { torque_curve, efficiency, .. } => {
@@ -96,6 +113,7 @@ mod tests {
         let cv = Powertrain::Cv {
             torque_curve: vec![[100.0, 50.0], [1000.0, 50.0]],
             gear_ratios: vec![3.0, 1.5],
+            reverse_ratio: None,
             final_drive: 2.0,
             efficiency: 1.0,
         };

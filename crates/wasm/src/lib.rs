@@ -57,9 +57,10 @@ impl Sim {
         self.on_grass = usize::from(wheels.min(4));
     }
 
-    /// Moves on by one fixed step of 1/240 s.
-    pub fn step(&mut self, throttle: f64, brake: f64, steer: f64, gear: u8) {
-        let inputs = Inputs { throttle, brake, steer, gear };
+    /// Moves on by one fixed step of 1/240 s. `gear` is counted from 1, and -1 is
+    /// reverse.
+    pub fn step(&mut self, throttle: f64, brake: f64, steer: f64, gear: i8, nitro: bool) {
+        let inputs = Inputs { throttle, brake, steer, gear, nitro };
         let car = &self.cars[self.on_grass];
         self.state = car.collide(&car.step(&self.state, &inputs, DT), &self.hull, &self.walls);
     }

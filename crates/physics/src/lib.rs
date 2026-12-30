@@ -16,7 +16,7 @@ mod spec;
 mod surroundings;
 mod tyre;
 
-pub use car::{Car, DT, Inputs, State, Wheel};
+pub use car::{Car, DT, Inputs, NITRO_REFILL, State, Wheel};
 pub use spec::*;
 pub use surroundings::{Hull, Wall, on_grass};
 pub use tyre::PEAK_SLIP;

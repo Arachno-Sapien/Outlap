@@ -4,7 +4,7 @@
  */
 export interface CarSpec {
   name: string;
-  class: "formula" | "kart";
+  class: "formula" | "kart" | "road";
   chassis: {
     mass: number;
     wheelbase: number;
@@ -21,12 +21,21 @@ export interface CarSpec {
     type: "ev" | "cv";
     /** An engine has a gearbox and a final drive. A motor has one ratio. */
     gear_ratios?: number[];
+    /** Left out of a car that can't reverse. */
+    reverse_ratio?: number;
     final_drive?: number;
     gear_ratio?: number;
     /** The most the battery gives a motor, W. */
     power_limit?: number;
     /** Speed in rad/s and torque in N m. */
     torque_curve?: number[][];
+  };
+  /** Only for cars that carry a bottle of it. */
+  nitro?: {
+    /** Extra torque, as a share of what the engine gives without it. */
+    boost: number;
+    /** How long a full bottle lasts, s. */
+    duration: number;
   };
 }
 

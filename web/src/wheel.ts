@@ -81,6 +81,7 @@ export function demandFromWheel(
     throttle: pedal(setup.throttle),
     brake: pedal(setup.brake),
     steer: clamp(travel(setup.steer, devices), -1, 1),
+    nitro: false,
     keyboard: false,
     direct: true,
   };

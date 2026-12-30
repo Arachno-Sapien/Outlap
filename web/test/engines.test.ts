@@ -78,7 +78,7 @@ function sprint(car: CarSpec): number {
     // Feet that keep the rear tyres near their best grip.
     throttle += ((wheel?.slipRatio ?? 0) > 0.13 ? -8 : 5) / 240;
     throttle = Math.min(Math.max(throttle, 0.15), 1);
-    sim.step(throttle, 0, 0, gear);
+    sim.step(throttle, 0, 0, gear, false);
     if (state.x > 0.3) time += 1 / 240;
     assert.ok(time < 15, "should get there");
   }
@@ -111,7 +111,7 @@ function topSpeed(car: CarSpec): number {
     const engine =
       (wheel?.speed ?? 0) * (gear_ratios[gear - 1] ?? 1) * final_drive;
     if (engine > 0.95 * last && gear < gear_ratios.length) gear += 1;
-    sim.step(1, 0, 0, gear);
+    sim.step(1, 0, 0, gear, false);
   }
   return readState(sim.state(), 0).speed * 3.6;
 }

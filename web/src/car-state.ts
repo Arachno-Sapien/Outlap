@@ -26,9 +26,12 @@ export interface CarState {
   /** N m, positive when load moves rearwards and to the right. */
   pitchMoment: number;
   rollMoment: number;
+  /** Counted from 1. Reverse is -1. */
   gear: number;
   acceleration: { forward: number; left: number };
   wheels: WheelState[];
+  /** What is left in the nitro bottle, 0 to 1. Always 1 in a car without. */
+  nitro: number;
 }
 
 /**
@@ -59,5 +62,6 @@ export function readState(numbers: Float64Array, front: number): CarState {
       slipRatio: at(17 + 3 * wheel),
       slipAngle: at(18 + 3 * wheel),
     })),
+    nitro: at(28),
   };
 }

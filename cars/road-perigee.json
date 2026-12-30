@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "name": "Perigee",
+  "class": "road",
+  "chassis": {
+    "mass": 1380,
+    "wheelbase": 2.66,
+    "track_front": 1.68,
+    "track_rear": 1.68,
+    "cg_height": 0.42,
+    "front_weight": 0.42,
+    "yaw_inertia": 2300,
+    "front_roll_stiffness": 0.56
+  },
+  "tyres": {
+    "compound": "race",
+    "radius": 0.345,
+    "width": 0.3,
+    "friction": 1.8,
+    "load_sensitivity": 0.04
+  },
+  "aero": { "drag_area": 0.95, "downforce_area": 2.6, "front_downforce": 0.42 },
+  "brakes": { "max_force": 27000, "front_bias": 0.58 },
+  "steering": { "max_angle": 0.58 },
+  "differential": { "lock": 0.3 },
+  "powertrain": {
+    "type": "cv",
+    "torque_curve": [
+      [314, 460],
+      [419, 520],
+      [524, 565],
+      [628, 585],
+      [733, 580],
+      [822, 570],
+      [869, 550],
+      [921, 480]
+    ],
+    "gear_ratios": [2.95, 2.1, 1.62, 1.32, 1.1, 0.93],
+    "reverse_ratio": 3.05,
+    "final_drive": 3.45,
+    "efficiency": 0.9
+  },
+  "nitro": { "boost": 0.3, "duration": 5 }
+}

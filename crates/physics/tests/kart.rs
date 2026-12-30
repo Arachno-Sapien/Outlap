@@ -142,12 +142,12 @@ fn the_superkart_is_as_quick_as_they_say() {
     let car = kart(KART_CV, |_| ());
     let limit = 1414.0;
     let ratios = [2.25, 1.8, 1.48, 1.25, 1.09, 0.98].map(|ratio| ratio * 3.0);
-    let (mut state, mut gear, mut throttle) = (State::default(), 1_u8, 1.0_f64);
+    let (mut state, mut gear, mut throttle) = (State::default(), 1_i8, 1.0_f64);
     let mut to_60_mph = None;
     for step in 0..(60.0 / DT) as u32 {
         let slip = state.wheels[2].slip_ratio;
         throttle = (throttle + 0.5 * (0.12 - slip)).clamp(0.0, 1.0);
-        let engine = state.wheel_speeds[2] * ratios[usize::from(gear) - 1];
+        let engine = state.wheel_speeds[2] * ratios[gear as usize - 1];
         if engine > 0.96 * limit && gear < 6 && state.shift_timer == 0.0 {
             gear += 1;
         }

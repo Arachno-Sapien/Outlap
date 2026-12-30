@@ -11,6 +11,8 @@ export interface Controls {
   throttle: number;
   brake: number;
   steer: number;
+  /** Whether the nitro button is held. */
+  nitro: boolean;
 }
 
 /** What the player is asking for, in the same ranges. */
@@ -47,7 +49,12 @@ const towards = (from: number, to: number, most: number) =>
   from + clamp(to - from, -most, most);
 
 export class Hands {
-  #controls: Controls = { throttle: 0, brake: 0, steer: 0 };
+  #controls: Controls = {
+    throttle: 0,
+    brake: 0,
+    steer: 0,
+    nitro: false,
+  };
   /** The steering asked for, once keys have had time to take effect. */
   #turn = 0;
   readonly #spec: CarSpec;
@@ -72,8 +79,8 @@ export class Hands {
       ? demand.steer
       : this.#steer(this.#turn, car, before.steer);
     if (!demand.keyboard) {
-      const { throttle, brake } = demand;
-      this.#controls = { throttle, brake, steer };
+      const { throttle, brake, nitro } = demand;
+      this.#controls = { throttle, brake, steer, nitro };
       return this.#controls;
     }
     const worst = (wheels: WheelState[], size: (wheel: WheelState) => number) =>
@@ -107,6 +114,7 @@ export class Hands {
       throttle: press(before.throttle, demand.throttle, poweredSlide),
       brake: press(before.brake, demand.brake, locking),
       steer,
+      nitro: demand.nitro,
     };
     return this.#controls;
   }

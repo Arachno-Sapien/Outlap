@@ -9,6 +9,12 @@ pub const EV: &str = include_str!("../../../../cars/reference-ev.json");
 pub const CV: &str = include_str!("../../../../cars/reference-cv.json");
 pub const KART_EV: &str = include_str!("../../../../cars/kart-ev.json");
 pub const KART_CV: &str = include_str!("../../../../cars/kart-cv.json");
+/// The Tarn, the Bulwark GT and the Perigee.
+pub const ROAD_CARS: [&str; 3] = [
+    include_str!("../../../../cars/road-tarn.json"),
+    include_str!("../../../../cars/road-bulwark.json"),
+    include_str!("../../../../cars/road-perigee.json"),
+];
 
 /// Radius of the skidpad driving line, m.
 pub const SKIDPAD_RADIUS: f64 = 9.125;
@@ -110,6 +116,7 @@ pub fn steady_circle(car: &Car, radius: f64) -> CircleResult {
             steer: steer_trim + 0.6 * too_wide + 0.35 * drift,
             brake: 0.0,
             gear: 1,
+            nitro: false,
         };
         state = car.step(&state, &inputs, DT);
 
@@ -135,6 +142,7 @@ pub fn scripted_inputs(step: u32) -> Inputs {
         throttle: if step % 700 < 450 { wave(350) } else { 0.0 },
         brake: if step % 700 >= 550 { wave(150) } else { 0.0 },
         steer: 2.0 * wave(433) - 1.0,
-        gear: (1 + step / 500 % 6) as u8,
+        gear: (1 + step / 500 % 6) as i8,
+        nitro: step % 900 < 200,
     }
 }

@@ -105,7 +105,7 @@ test("only barriers knock, however hard the car is driven", () => {
   sim.setWalls(box.front, box.back, box.side, walls);
   let [last, hardest] = [readState(sim.state(), box.front), 0];
   for (let i = 0; i < 1200; i++) {
-    sim.step(1, 0, 0, 1);
+    sim.step(1, 0, 0, 1, false);
     const now = readState(sim.state(), box.front);
     hardest = Math.max(hardest, knockOf(last, now));
     last = now;
@@ -130,7 +130,7 @@ test("a two-stroke climbs from the line and comes on the pipe near its best", ()
   let last = at(1).turns;
   // The first gear, up to where it has to change.
   for (let i = 0; i < 1200; i++) {
-    sim.step(0.8, 0, 0, 1);
+    sim.step(0.8, 0, 0, 1, false);
     const { turns, band } = at(1);
     assert.ok(turns > last - 0.6, "never falls back in the same gear");
     last = turns;

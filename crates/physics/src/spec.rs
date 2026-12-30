@@ -24,6 +24,9 @@ pub struct CarSpec {
     pub steering: Steering,
     pub differential: Differential,
     pub powertrain: Powertrain,
+    /// Only for cars that carry a bottle of it.
+    #[serde(default, deserialize_with = "not_null")]
+    pub nitro: Option<Nitro>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -31,6 +34,7 @@ pub struct CarSpec {
 pub enum Class {
     Formula,
     Kart,
+    Road,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -50,7 +54,7 @@ pub struct Chassis {
     pub front_weight: f64,
     /// Resistance to spinning about the vertical axis, kg m^2.
     /// Estimated when missing, see `Chassis::yaw_inertia_or_estimate`.
-    #[serde(default, deserialize_with = "number_not_null")]
+    #[serde(default, deserialize_with = "not_null")]
     pub yaw_inertia: Option<f64>,
     /// Share of the cornering load transfer that the front axle takes, 0 to 1.
     /// More at the front makes the car push wide, less makes the rear slide.
@@ -118,6 +122,9 @@ pub enum Powertrain {
         torque_curve: Vec<[f64; 2]>,
         /// One ratio per gear, first gear first.
         gear_ratios: Vec<f64>,
+        /// Left out of a car that can't reverse, as the event rules ask for.
+        #[serde(default, deserialize_with = "not_null")]
+        reverse_ratio: Option<f64>,
         /// Everything after the gearbox, with the primary drive included.
         final_drive: f64,
         /// Share of the engine power that reaches the wheels, 0 to 1.
@@ -135,10 +142,23 @@ pub enum Powertrain {
     },
 }
 
+/// Nitrous oxide carries oxygen, so the engine can burn more fuel at the same
+/// speed. That is a share more torque for as long as the bottle lasts.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Nitro {
+    /// Extra torque as a share of what the engine gives without it.
+    pub boost: f64,
+    /// How long a full bottle lasts, s.
+    pub duration: f64,
+}
+
 /// An optional value is left out, not set to null, so that there is only one way
-/// to say "estimate it".
-fn number_not_null<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
-    f64::deserialize(from).map(Some)
+/// to say "estimate it" or "it has none".
+fn not_null<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    from: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(from).map(Some)
 }
 
 /// Why a spec was rejected. Serialised to JSON for the settings page.
@@ -258,6 +278,10 @@ impl CarSpec {
         in_range("brakes.front_bias", self.brakes.front_bias, 0.0, 1.0)?;
         in_range("steering.max_angle", self.steering.max_angle, 0.05, 1.2)?;
         in_range("differential.lock", self.differential.lock, 0.0, 1.0)?;
+        if let Some(nitro) = &self.nitro {
+            in_range("nitro.boost", nitro.boost, 0.0, 2.0)?;
+            in_range("nitro.duration", nitro.duration, 0.5, 60.0)?;
+        }
         self.powertrain.check()
     }
 }
@@ -265,12 +289,15 @@ impl CarSpec {
 impl Powertrain {
     fn check(&self) -> Result<(), SpecError> {
         let (curve, efficiency) = match self {
-            Self::Cv { torque_curve, gear_ratios, final_drive, efficiency } => {
+            Self::Cv { torque_curve, gear_ratios, reverse_ratio, final_drive, efficiency } => {
                 if gear_ratios.is_empty() || gear_ratios.len() > 10 {
                     return Err(SpecError::new("powertrain.gear_ratios", "needs 1 to 10 gears"));
                 }
                 for ratio in gear_ratios {
                     in_range("powertrain.gear_ratios", *ratio, 0.2, 30.0)?;
+                }
+                if let Some(ratio) = reverse_ratio {
+                    in_range("powertrain.reverse_ratio", *ratio, 0.2, 30.0)?;
                 }
                 in_range("powertrain.final_drive", *final_drive, 0.5, 30.0)?;
                 (torque_curve, efficiency)

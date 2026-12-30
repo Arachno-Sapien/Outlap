@@ -24,8 +24,10 @@ function traceInWasm(car: string): string[] {
     const wave = (period: number) => (step % period) / period;
     const throttle = step % 700 < 450 ? wave(350) : 0;
     const brake = step % 700 >= 550 ? wave(150) : 0;
-    const gear = 1 + (Math.floor(step / 500) % 6);
-    sim.step(throttle, brake, 2 * wave(433) - 1, gear);
+    // From reverse, through none at all, to sixth.
+    const gear = (Math.floor(step / 500) % 8) - 1;
+    const nitro = step % 900 < 200;
+    sim.step(throttle, brake, 2 * wave(433) - 1, gear, nitro);
     if (step % 240 === 239) {
       const bits = new BigUint64Array(sim.state().buffer);
       lines.push(
@@ -36,7 +38,10 @@ function traceInWasm(car: string): string[] {
   return lines;
 }
 
-for (const name of ["reference-ev", "reference-cv", "kart-ev", "kart-cv"]) {
+for (const name of [
+  ...["reference-ev", "reference-cv", "kart-ev", "kart-cv"],
+  ...["road-tarn", "road-bulwark", "road-perigee"],
+]) {
   test(`${name}: 30 s of driving is bit for bit the same natively and in WASM`, () => {
     const file = path(`../../cars/${name}.json`);
     const native = execFileSync(

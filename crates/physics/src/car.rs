@@ -8,6 +8,10 @@
 //! tilts the front wheels so far that turning them lifts the inside rear wheel,
 //! which is what lets a solid axle go round a corner at all.
 //!
+//! A road car is the same as a formula car, only bigger: heavier wheels, and
+//! softer springs that take longer to lean on. It can also have a reverse gear
+//! and nitro.
+//!
 //! Left out for now: engine braking, the inertia of the motor or engine,
 //! suspension travel, and tipping over.
 
@@ -32,12 +36,22 @@ const WHEEL_INERTIA: f64 = 0.2;
 /// A kart's wheel, with its share of the axle: about 3 kg, mostly in a tyre with
 /// a radius of 0.13 m, so 0.7 m r^2.
 const KART_WHEEL_INERTIA: f64 = 0.035;
+/// A road car's wheel, with its tyre and disc: about 20 kg with a radius of
+/// 0.33 m, so 0.7 m r^2.
+const ROAD_WHEEL_INERTIA: f64 = 1.5;
 /// Rolling resistance force divided by load.
 const ROLLING_RESISTANCE: f64 = 0.015;
 /// How long the body takes to lean, s. Published figures are 0.06 to 0.1.
 const LOAD_TRANSFER_LAG: f64 = 0.07;
 /// A kart has only its frame and tyres to lean on, which give way much less.
 const KART_LOAD_TRANSFER_LAG: f64 = 0.025;
+/// A road car is higher and softer than a formula car, even one set up to race.
+const ROAD_LOAD_TRANSFER_LAG: f64 = 0.12;
+/// Going in or out of reverse has to wait until the car is slower than this, m/s.
+const REVERSE_SPEED: f64 = 1.0;
+/// Time for an empty nitro bottle to fill up again, s. A real one has to be
+/// changed. This is the one thing here that is there for the fun of it.
+pub const NITRO_REFILL: f64 = 25.0;
 /// How far steering lifts a kart's inside rear wheel: the difference it makes
 /// between the loads on the two rear wheels for each radian of steering, as a
 /// share of the weight. Half of it comes off the inside wheel and goes onto the
@@ -55,8 +69,11 @@ pub struct Inputs {
     pub brake: f64,
     /// -1 to 1. Positive steers left.
     pub steer: f64,
-    /// The gear wanted, counted from 1. The nearest real gear is used.
-    pub gear: u8,
+    /// The gear wanted, counted from 1, or below 0 for reverse. The nearest real
+    /// gear is used, which for 0 and for a car without reverse is first.
+    pub gear: i8,
+    /// Whether the nitro button is held. It only does something on the throttle.
+    pub nitro: bool,
 }
 
 /// One wheel, for the debug panel. Wheels are always in the order front left,
@@ -93,13 +110,15 @@ pub struct State {
     pub pitch_moment: f64,
     /// Moment shifting load from the left wheels to the right, N m.
     pub roll_moment: f64,
-    /// Gear engaged, counted from 1.
-    pub gear: u8,
+    /// Gear engaged, counted from 1. Reverse is -1.
+    pub gear: i8,
     /// Time left until the gear change is finished, s.
     pub shift_timer: f64,
     /// Forward and leftward acceleration in the car's own axes, m/s^2.
     pub acceleration: [f64; 2],
     pub wheels: [Wheel; 4],
+    /// What is left in the nitro bottle, 0 to 1. Stays at 1 in a car without.
+    pub nitro: f64,
 }
 
 impl Default for State {
@@ -117,13 +136,14 @@ impl Default for State {
             shift_timer: 0.0,
             acceleration: [0.0; 2],
             wheels: [Wheel::default(); 4],
+            nitro: 1.0,
         }
     }
 }
 
 impl State {
-    /// Every number in the state, in the order the fields are declared, with
-    /// load, slip ratio and slip angle for each wheel at the end.
+    /// Every number in the state, in the order the fields are declared. For each
+    /// wheel that is load, slip ratio and slip angle.
     pub fn to_numbers(&self) -> Vec<f64> {
         let mut numbers = vec![
             self.position[0],
@@ -145,6 +165,7 @@ impl State {
         for wheel in &self.wheels {
             numbers.extend([wheel.load, wheel.slip_ratio, wheel.slip_angle]);
         }
+        numbers.push(self.nitro);
         numbers
     }
 }
@@ -178,6 +199,7 @@ impl Car {
         let (wheel_inertia, load_transfer_lag) = match spec.class {
             Class::Formula => (WHEEL_INERTIA, LOAD_TRANSFER_LAG),
             Class::Kart => (KART_WHEEL_INERTIA, KART_LOAD_TRANSFER_LAG),
+            Class::Road => (ROAD_WHEEL_INERTIA, ROAD_LOAD_TRANSFER_LAG),
         };
         let mut car = Self {
             spec,
@@ -211,20 +233,43 @@ impl Car {
         let mut next = *state;
 
         next.shift_timer = (next.shift_timer - dt).max(0.0);
-        let wanted = inputs.gear.clamp(1, self.spec.powertrain.gear_count());
-        if wanted != next.gear && next.shift_timer == 0.0 {
+        let wanted = self.spec.powertrain.real_gear(inputs.gear);
+        // Cogs that turn opposite ways can't be put together.
+        let turns_round = (wanted < 0) != (next.gear < 0);
+        let is_locked_out =
+            turns_round && length(next.velocity[0], next.velocity[1]) > REVERSE_SPEED;
+        if wanted != next.gear && next.shift_timer == 0.0 && !is_locked_out {
             next.gear = wanted;
             next.shift_timer = SHIFT_TIME;
         }
+        let boost = self.use_nitro(&mut next, &inputs, dt);
 
         let h = dt / f64::from(SUBSTEPS);
         for _ in 0..SUBSTEPS {
-            self.substep(&mut next, &inputs, h);
+            self.substep(&mut next, &inputs, boost, h);
         }
         next
     }
 
-    fn substep(&self, state: &mut State, inputs: &Inputs, h: f64) {
+    /// Takes this step's share out of the nitro bottle, or puts some back.
+    /// Returns what the engine's torque is multiplied by.
+    fn use_nitro(&self, state: &mut State, inputs: &Inputs, dt: f64) -> f64 {
+        let Some(nitro) = &self.spec.nitro else { return 1.0 };
+        if !inputs.nitro {
+            state.nitro = (state.nitro + dt / NITRO_REFILL).min(1.0);
+            return 1.0;
+        }
+        // An empty bottle only fills once the button is let go. Otherwise it
+        // would cut in and out with every drop.
+        let is_driving = inputs.throttle > 0.0 && state.gear > 0 && state.shift_timer == 0.0;
+        if state.nitro == 0.0 || !is_driving {
+            return 1.0;
+        }
+        state.nitro = (state.nitro - dt / nitro.duration).max(0.0);
+        1.0 + nitro.boost
+    }
+
+    fn substep(&self, state: &mut State, inputs: &Inputs, boost: f64, h: f64) {
         let chassis = &self.spec.chassis;
         let (sin, cos) = libm::sincos(state.heading);
         let forward = cos * state.velocity[0] + sin * state.velocity[1];
@@ -234,7 +279,7 @@ impl Car {
         let loads = self.wheel_loads(forward, state.pitch_moment, state.roll_moment, steer);
         let contacts = self.contacts(state, steer, forward, left);
         let floor = self.slip_floor_rate * h;
-        state.wheel_speeds = self.wheel_speeds_after(state, inputs, &contacts, &loads, h);
+        state.wheel_speeds = self.wheel_speeds_after(state, inputs, boost, &contacts, &loads, h);
 
         // Add up what the tyres do to the car, using the new wheel speeds.
         let (mut force_x, mut force_y, mut yaw_moment) = (0.0, 0.0, 0.0);
@@ -367,17 +412,23 @@ impl Car {
         &self,
         state: &State,
         inputs: &Inputs,
+        boost: f64,
         contacts: &[Contact; 4],
         loads: &[f64; 4],
         h: f64,
     ) -> [f64; 4] {
         let radius = self.tyre.radius;
         let axle_speed = (state.wheel_speeds[2] + state.wheel_speeds[3]) / 2.0;
-        let drive = if state.shift_timer > 0.0 {
+        // Reverse turns the wheels the other way, and that is all it does.
+        let way = if state.gear < 0 { -1.0 } else { 1.0 };
+        let push = if state.shift_timer > 0.0 {
             0.0
         } else {
-            self.spec.powertrain.axle_torque(inputs.throttle, axle_speed, state.gear)
+            let torque =
+                self.spec.powertrain.axle_torque(inputs.throttle, way * axle_speed, state.gear);
+            boost * torque
         };
+        let drive = way * push;
 
         // k, the tyre force for each m/s of sliding.
         let drag: [f64; 4] = std::array::from_fn(|i| {
@@ -395,9 +446,9 @@ impl Car {
         // limit, and no more than that. Cutting the torque above the limit
         // instead would switch the drive on and off all the time.
         let limit = self.spec.powertrain.axle_speed_limit(state.gear);
-        let past_limit = ((speeds[2] + speeds[3]) / 2.0 - limit).max(0.0);
+        let past_limit = (way * (speeds[2] + speeds[3]) / 2.0 - limit).max(0.0);
         let to_limit = 2.0 * past_limit / (1.0 / inertia[2] + 1.0 / inertia[3]);
-        let taken_back = to_limit.min(h * drive / 2.0);
+        let taken_back = way * to_limit.min(h * push / 2.0);
         speeds[2] -= taken_back / inertia[2];
         speeds[3] -= taken_back / inertia[3];
 
@@ -412,7 +463,7 @@ impl Car {
             // towards the same speed, moving up to a set share of the drive torque
             // from the faster wheel to the slower one.
             let to_match = (speeds[2] - speeds[3]) / (1.0 / inertia[2] + 1.0 / inertia[3]);
-            let most = h * self.spec.differential.lock * drive;
+            let most = h * self.spec.differential.lock * push;
             let moved = to_match.clamp(-most, most);
             speeds[2] -= moved / inertia[2];
             speeds[3] += moved / inertia[3];
@@ -513,6 +564,7 @@ impl Inputs {
             brake: within(self.brake, 0.0, 1.0),
             steer: within(self.steer, -1.0, 1.0),
             gear: self.gear,
+            nitro: self.nitro,
         }
     }
 }
@@ -565,7 +617,7 @@ mod tests {
         let h = DT / 4.0;
 
         let contacts = car.contacts(&state, 0.0, 0.0, 0.0);
-        let after = car.wheel_speeds_after(&state, &inputs, &contacts, &[0.0; 4], h);
+        let after = car.wheel_speeds_after(&state, &inputs, 1.0, &contacts, &[0.0; 4], h);
         let torque = |i: usize| (after[i] - state.wheel_speeds[i]) * WHEEL_INERTIA / h;
 
         let drive = car.spec.powertrain.axle_torque(0.5, 40.0, 1);

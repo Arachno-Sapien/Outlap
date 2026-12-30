@@ -16,9 +16,13 @@ import {
 
 /** How far the body sticks out past the axles, m. */
 export const overhangOf = ({ class: kind, tyres }: CarSpec) =>
-  kind === "kart"
-    ? { nose: 0.48, tail: 0.4 }
-    : { nose: 0.725, tail: tyres.radius };
+  ({
+    kart: { nose: 0.48, tail: 0.4 },
+    road: { nose: 0.95, tail: 0.95 },
+    formula: { nose: 0.725, tail: tyres.radius },
+  })[kind];
+/** How far the bodywork of a road car stands out past its tyres, m. */
+const ARCHES = 0.04;
 /** Half the width of a cone's base, m. */
 const CONE_SIZE = 0.115;
 
@@ -42,7 +46,9 @@ export function boxOf(spec: CarSpec): CarBox {
   return {
     front: front + nose,
     back: tail - rear,
-    side: (Math.max(track_front, track_rear) + tyres.width) / 2,
+    side:
+      (Math.max(track_front, track_rear) + tyres.width) / 2 +
+      (spec.class === "road" ? ARCHES : 0),
     wheels: [
       { x: front, y: track_front / 2 },
       { x: front, y: -track_front / 2 },

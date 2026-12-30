@@ -717,8 +717,10 @@ const TO_WHEEL = new Matrix4().set(
 interface Driver {
   /** Where the driver looks from. The game puts its camera there. */
   eyes: Point3;
-  /** The left elbow. */
+  /** The left elbow, with y measured from the middle of the seat. */
   elbow: Point3;
+  /** How far left of the middle of the car the seat is, m. */
+  seat?: number;
   /** Of the forearm, m. */
   radius: number;
 }
@@ -730,7 +732,7 @@ interface Driver {
 export async function addDriver(
   car: Group,
   steeringWheel: Group,
-  { eyes, elbow, radius }: Driver,
+  { eyes, elbow, radius, seat = 0 }: Driver,
 ) {
   const seen = place(new Group(), eyes);
   seen.name = "Driver_Eyes";
@@ -745,7 +747,7 @@ export async function addDriver(
     hand.position.copy(v([x, side * y, z]).applyMatrix4(TO_WHEEL));
     steeringWheel.add(hand);
     car.updateMatrixWorld(true);
-    const at = place(new Group(), [elbow[0], side * elbow[1], elbow[2]]);
+    const at = place(new Group(), [elbow[0], seat + side * elbow[1], elbow[2]]);
     const reach = hand.getWorldPosition(new Vector3()).sub(at.position);
     // The glove is made for a left hand, and points at the elbow.
     const arm = hand

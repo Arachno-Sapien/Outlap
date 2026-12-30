@@ -17,9 +17,21 @@ const read = (name: string): CarSpec =>
   JSON.parse(file(`../../cars/${name}.json`).toString());
 export const spec = read("reference-ev");
 export const KARTS = [read("kart-ev"), read("kart-cv")];
+/** The Tarn, the Bulwark GT and the Perigee. */
+export const ROAD_CARS = [
+  read("road-tarn"),
+  read("road-bulwark"),
+  read("road-perigee"),
+];
 export const box = boxOf(spec);
 
-const NOTHING: Demand = { throttle: 0, brake: 0, steer: 0, keyboard: true };
+const NOTHING: Demand = {
+  throttle: 0,
+  brake: 0,
+  steer: 0,
+  nitro: false,
+  keyboard: true,
+};
 
 /** A car and someone at the keyboard. */
 export class Drive {
@@ -27,7 +39,8 @@ export class Drive {
   readonly #hands: Hands;
   readonly #front: number;
   state: CarState;
-  controls: Controls = { throttle: 0, brake: 0, steer: 0 };
+  controls: Controls = { throttle: 0, brake: 0, steer: 0, nitro: false };
+  gear = 1;
 
   constructor(car = spec) {
     this.#sim = new Sim(JSON.stringify(car));
@@ -38,8 +51,8 @@ export class Drive {
 
   step(demand: Partial<Demand>) {
     this.controls = this.#hands.move({ ...NOTHING, ...demand }, this.state);
-    const { throttle, brake, steer } = this.controls;
-    this.#sim.step(throttle, brake, steer, 1);
+    const { throttle, brake, steer, nitro } = this.controls;
+    this.#sim.step(throttle, brake, steer, this.gear, nitro);
     this.state = readState(this.#sim.state(), this.#front);
   }
 

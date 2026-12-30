@@ -284,7 +284,7 @@ fn a_gear_change_cuts_drive_once_and_then_finishes() {
 fn a_gear_that_does_not_exist_becomes_the_nearest_one() {
     let car = Car::from_json(CV).unwrap();
     let ask = |gear| drive(&car, State::default(), Inputs { gear, ..Inputs::default() }, 0.5).gear;
-    assert_eq!((ask(0), ask(3), ask(200)), (1, 3, 6));
+    assert_eq!((ask(0), ask(3), ask(100)), (1, 3, 6));
 }
 
 #[test]
@@ -297,7 +297,8 @@ fn the_combustion_car_pulls_away_from_rest() {
 #[test]
 fn bad_inputs_are_made_safe() {
     let car = Car::from_json(EV).unwrap();
-    let wild = Inputs { throttle: f64::NAN, brake: -5.0, steer: f64::INFINITY, gear: 0 };
+    let wild =
+        Inputs { throttle: f64::NAN, brake: -5.0, steer: f64::INFINITY, gear: 0, nitro: true };
     let state = drive(&car, rolling(10.0, 0.23), wild, 1.0);
     assert!(state.position.iter().chain(&state.velocity).all(|value| value.is_finite()));
 }

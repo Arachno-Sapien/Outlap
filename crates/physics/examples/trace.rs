@@ -18,7 +18,9 @@ fn main() {
             throttle: if step % 700 < 450 { wave(350) } else { 0.0 },
             brake: if step % 700 >= 550 { wave(150) } else { 0.0 },
             steer: 2.0 * wave(433) - 1.0,
-            gear: (1 + step / 500 % 6) as u8,
+            // From reverse, through none at all, to sixth.
+            gear: (step / 500 % 8) as i8 - 1,
+            nitro: step % 900 < 200,
         };
         state = car.collide(&car.step(&state, &inputs, DT), &hull, &walls);
         if step % 240 == 239 {

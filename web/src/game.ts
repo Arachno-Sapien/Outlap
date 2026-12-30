@@ -185,7 +185,7 @@ export class Game {
   #standing(): Moment {
     return {
       state: this.#readState(),
-      controls: { throttle: 0, brake: 0, steer: 0 },
+      controls: { throttle: 0, brake: 0, steer: 0, nitro: false },
       steer: 0,
       spin: [0, 0, 0, 0],
     };
@@ -201,8 +201,9 @@ export class Game {
       const steps = this.#steps.advance(seconds);
       for (let i = 0; i < steps; i++) {
         const { state, spin } = this.#now;
-        const { throttle, brake, steer } = this.#hands.move(demand, state);
-        this.#sim.step(throttle, brake, steer, this.#gear);
+        const controls = this.#hands.move(demand, state);
+        const { throttle, brake, steer, nitro } = controls;
+        this.#sim.step(throttle, brake, steer, this.#gear, nitro);
         const next = this.#readState();
         for (const cone of this.#run.step(state, next)) {
           this.#scene.knockCone(cone, next);
@@ -215,7 +216,7 @@ export class Game {
         this.#before = this.#now;
         this.#now = {
           state: next,
-          controls: { throttle, brake, steer },
+          controls,
           steer: steer * this.#spec.steering.max_angle,
           spin: spin.map(
             (angle, i) =>
