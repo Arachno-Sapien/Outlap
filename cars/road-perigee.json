@@ -10,7 +10,7 @@
     "cg_height": 0.42,
     "front_weight": 0.42,
     "yaw_inertia": 2300,
-    "front_roll_stiffness": 0.56
+    "front_roll_stiffness": 0.66
   },
   "tyres": {
     "compound": "race",
@@ -19,8 +19,8 @@
     "friction": 1.8,
     "load_sensitivity": 0.04
   },
-  "aero": { "drag_area": 0.95, "downforce_area": 2.6, "front_downforce": 0.42 },
-  "brakes": { "max_force": 27000, "front_bias": 0.58 },
+  "aero": { "drag_area": 0.95, "downforce_area": 2.6, "front_downforce": 0.37 },
+  "brakes": { "max_force": 27000, "front_bias": 0.68 },
   "steering": { "max_angle": 0.58 },
   "differential": { "lock": 0.3 },
   "powertrain": {
