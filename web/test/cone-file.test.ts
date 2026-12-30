@@ -184,6 +184,28 @@ test("a crowd of cones is refused before it takes long to follow", () => {
   assert.ok(trackFromCones("x", real).cones.length >= 1200);
 });
 
+test("the longest file there can be loads without a wait", () => {
+  // The page stands still meanwhile, and loading a file builds its track three
+  // times: to check it, to drive it and to draw its map.
+  const text = [
+    "car_start,-1996,0,0",
+    ...Array.from({ length: 3000 }, (_, i) => {
+      const x = (-1990 + Math.floor(i / 2) * 2.65).toFixed(3);
+      return i % 2 ? `blue,${x},2` : `yellow,${x},-2`;
+    }),
+  ].join("\n");
+  const times = [1, 2, 3].map(() => {
+    const before = performance.now();
+    const { gates } = trackFromCones("Straight", text);
+    const time = performance.now() - before;
+    // All of it but the 6 m before the start line.
+    assert.ok(Math.abs(lengthOf(gates) - (1499 * 2.65 - 6)) < 0.1);
+    return time;
+  });
+  // The quickest one, because other programs can only slow it down.
+  assert.ok(Math.min(...times) < 300, `${times.map(Math.round)} ms`);
+});
+
 test("a file that can't be used says why", () => {
   const rows = toFile(loop, seeded(6));
   const scaled = (by: number) =>

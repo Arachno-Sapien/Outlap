@@ -102,6 +102,44 @@ const MOST_PAIRS = 15;
 /** Furthest from one pair to the next, m. There can be none near the start. */
 const LONGEST_STEP = 14;
 
+/** A square and the eight round it. */
+const AROUND = [-1, 0, 1].flatMap((right) =>
+  [-1, 0, 1].map((up) => ({ right, up })),
+);
+
+/**
+ * Points sorted into squares. Without it, every cone would be measured against
+ * every other one, and a long file would freeze the page for seconds.
+ */
+class Grid<T extends Point> {
+  readonly #reach: number;
+  readonly #squares = new Map<string, { point: T; index: number }[]>();
+
+  constructor(points: T[], reach: number) {
+    this.#reach = reach;
+    points.forEach((point, index) => {
+      const key = this.#key(point);
+      const square = this.#squares.get(key) ?? [];
+      square.push({ point, index });
+      this.#squares.set(key, square);
+    });
+  }
+
+  #key({ x, y }: Point, { right, up } = { right: 0, up: 0 }): string {
+    const across = Math.floor(x / this.#reach) + right;
+    return `${across},${Math.floor(y / this.#reach) + up}`;
+  }
+
+  /** All the points within reach, and some further away, in their old order. */
+  near(place: Point): T[] {
+    return AROUND.flatMap(
+      (step) => this.#squares.get(this.#key(place, step)) ?? [],
+    )
+      .sort((a, b) => a.index - b.index)
+      .map(({ point }) => point);
+  }
+}
+
 /** Every way of putting a blue cone on the left and a yellow one on the right. */
 function pairUp(cones: Cone[]): Pair[] {
   const blues = cones.filter(({ colour }) => colour === "blue");
@@ -111,25 +149,32 @@ function pairUp(cones: Cone[]): Pair[] {
       "It needs blue cones on the left of the track and yellow ones on the right.",
     );
   }
-  // Checked first, because positions in centimetres are an easy mistake.
-  const gaps = blues
-    .map((blue) =>
-      Math.min(
-        ...yellows.map((other) =>
-          Math.hypot(blue.x - other.x, blue.y - other.y),
+  const grid = new Grid(yellows, WIDTHS.most);
+  /** The usual distance from a blue cone to the closest of these yellow ones. */
+  const typicalGap = (yellowsFor: (blue: Cone) => Cone[]): number => {
+    const gaps = blues
+      .map((blue) =>
+        Math.min(
+          ...yellowsFor(blue).map((other) =>
+            Math.hypot(blue.x - other.x, blue.y - other.y),
+          ),
         ),
-      ),
-    )
-    .sort((a, b) => a - b);
-  const typical = gaps[Math.floor(gaps.length / 2)] ?? 0;
-  if (typical < WIDTHS.least || typical > WIDTHS.most) {
+      )
+      .sort((a, b) => a - b);
+    return gaps[Math.floor(gaps.length / 2)] ?? 0;
+  };
+  // Checked first, because positions in centimetres are an easy mistake.
+  const gap = typicalGap((blue) => grid.near(blue));
+  if (gap < WIDTHS.least || gap > WIDTHS.most) {
+    // The closest one can be out of the grid's reach.
+    const typical = typicalGap(() => yellows);
     throw new ConeFileError(
       `The track is about ${typical.toFixed(1)} m wide, and it should be 3 to ${WIDTHS.most} m. Check that the positions are in metres.`,
     );
   }
   const pairs = blues
     .flatMap((blue) =>
-      yellows.map((yellow) => {
+      grid.near(blue).map((yellow) => {
         const [dx, dy] = [yellow.x - blue.x, yellow.y - blue.y];
         return {
           blue,
@@ -156,13 +201,14 @@ function follow(
   pairs: Pair[],
   start: Pose,
 ): { route: Pair[]; isLoop: boolean } {
+  const grid = new Grid(pairs, LONGEST_STEP);
   const route: Pair[] = [];
   let at = start;
   let driven = 0;
   for (;;) {
     let best: Pair | undefined;
     let least = Number.POSITIVE_INFINITY;
-    for (const pair of pairs) {
+    for (const pair of grid.near(at)) {
       const [dx, dy] = [pair.x - at.x, pair.y - at.y];
       const distance = Math.hypot(dx, dy);
       if (distance < 0.2 || distance > LONGEST_STEP) continue;
@@ -193,6 +239,15 @@ function follow(
   }
 }
 
+/** From one pair to the next. Its x and y are where it begins. */
+interface Piece extends Point {
+  a: Pair;
+  b: Pair;
+  /** Distance to each end. */
+  from: number;
+  to: number;
+}
+
 /** The middle of the track, which can be asked for by distance along it. */
 class Line {
   readonly length: number;
@@ -200,6 +255,8 @@ class Line {
   readonly #isLoop: boolean;
   /** Distance to each pair. */
   readonly #along: number[] = [0];
+  readonly #pieces: Piece[];
+  readonly #grid: Grid<Piece>;
 
   constructor(route: Pair[], isLoop: boolean) {
     this.#isLoop = isLoop;
@@ -211,6 +268,13 @@ class Line {
       );
     }
     this.length = this.#along.at(-1) ?? 0;
+    this.#pieces = this.#route.slice(1).map((b, i) => {
+      const a = this.#route[i] as Pair;
+      const [from, to] = [this.#along[i] ?? 0, this.#along[i + 1] ?? 0];
+      return { a, b, from, to, x: a.x, y: a.y };
+    });
+    // Enough to find any piece that a cone can stand beside.
+    this.#grid = new Grid(this.#pieces, WIDTHS.most + LONGEST_STEP);
   }
 
   #between(distance: number) {
@@ -239,16 +303,21 @@ class Line {
   }
 
   /** How far along the line comes closest to a point. */
-  nearest(point: Point): number {
+  nearest(point: Point, pieces = this.#pieces): number {
     let [best, least] = [0, Number.POSITIVE_INFINITY];
-    for (let i = 1; i < this.#route.length; i++) {
-      const [a, b] = [this.#route[i - 1] as Pair, this.#route[i] as Pair];
+    for (const { a, b, from, to } of pieces) {
       const { distance, share } = nearestOn(a, b, point);
       if (distance >= least) continue;
-      const [from, to] = [this.#along[i - 1] ?? 0, this.#along[i] ?? 0];
       [best, least] = [from + (to - from) * share, distance];
     }
     return best;
+  }
+
+  /** Whether the track goes past this cone. */
+  passes(cone: Point): boolean {
+    // With no piece near it, any place on the line is too far away.
+    const { x, y, width } = this.at(this.nearest(cone, this.#grid.near(cone)));
+    return Math.hypot(x - cone.x, y - cone.y) <= width;
   }
 }
 
@@ -279,10 +348,7 @@ export function trackFromCones(name: string, text: string): Track {
 
   const line = new Line(route, isLoop);
   const edges = cones.filter(({ colour }) => colour !== "orange");
-  const missed = edges.filter((cone) => {
-    const { x, y, width } = line.at(line.nearest(cone));
-    return Math.hypot(x - cone.x, y - cone.y) > width;
-  });
+  const missed = edges.filter((cone) => !line.passes(cone));
   if (missed.length > 0.1 * edges.length) {
     throw new ConeFileError(
       `The way through isn't clear: it passes ${edges.length - missed.length} of ${edges.length} cones. A track has to be one lane that doesn't cross itself.`,
