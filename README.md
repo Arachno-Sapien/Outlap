@@ -114,7 +114,7 @@ A kart isn't a small car. It has no differential, so both rear wheels turn toget
 
 ## The road cars
 
-![Three original cars on a sunny circuit: a coral open roadster with a cream stripe, a dark green race coupe with wide arches, a big wing and the number 47, and a very low teal supercar with ring-shaped tail lamps.](docs/road-cars.jpg)
+![Three original cars on a sunny circuit: a coral open roadster with a cream stripe, a dark green race coupe with wide arches, a big wing and the number 47, and a very low teal supercar with crescent-shaped head lamps.](docs/road-cars.jpg)
 
 | | What it is | Power | Weight | 0 to 100 km/h | Top speed |
 |---|---|---|---|---|---|

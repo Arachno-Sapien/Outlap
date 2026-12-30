@@ -53,6 +53,8 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | No reverse gear for formula cars and karts, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. Road cars have one, because their spec has a ratio for it. |
 | Road cars are original designs | Asked for in December 2026, after the cars in a well-known racing game. Its models belong to its makers and the real cars' names and shapes to theirs, so ours only share the kinds of car: a light roadster, a race-bred V8 coupe and a mid-engined V10. |
 | A road car may have 110,000 triangles and take 3.5 MB | Decided in December 2026, up from 60,000 and 2 MB, so that lamps, windows and cabins can look real. Cars that players bring may have 120,000. A model is only downloaded when its car is chosen. |
+| The door mirrors show the road, drawn a second time | Only from the driver's seat, small, and every other frame, so it costs next to nothing. On light they reflect the sky. |
+| Players read "NOS", the code says `nitro` | The owner's choice. NOS is also a company's brand, so it is only in the texts, where it is easy to change. |
 | Road cars come fully tuned, at one level | Levels of upgrades would be a game of their own. The settings page can still change every value. |
 | Links and saved set-ups say which of our cars they are for | Class and motor or engine were enough for three cars. They can't tell three road cars apart, and every measurement can be changed. |
 | The nitro bottle fills up again by itself | A real one has to be changed. It takes 25 s, and only once the button is let go. This is the one thing in the physics that is there for the fun of it. |
@@ -206,7 +208,9 @@ Asked for in December 2026.
 - [x] An automatic gearbox for every car with gears, and manual with one key
 - [x] Reverse and nitro on keys, gamepad, touch and steering wheel. Only tried with a simulated gamepad and fingers so far
 - [x] Set up so that a held steering key never spins them, braking or not
-- [ ] Driven by hand and judged
+- [x] Driven by hand in December 2026. The handling was fine. It turned up poor mirrors, brake lights that never lit and bodies that looked like models
+- [x] Brake lights on every car of ours, mirrors that work, and bodies with lamps, windows, gaps and grilles like real ones
+- [ ] A deeper engine sound
 
 Done when each of the three is fun in its own way on Kari.
 
