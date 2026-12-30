@@ -161,12 +161,14 @@ const LACQUER = `
   diffuseColor.rgb *= 0.95 + 0.1 * blot(place / 0.06);
   worn = 0.1 * blot(place / 0.9);
   #ifndef PLAIN
-    vec2 grain = place / 0.0014;
-    float near = 1.0 - smoothstep(0.4, 1.2, max(fwidth(grain.x), fwidth(grain.y)));
-    vec2 cell = floor(grain);
-    vec2 flake = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5) - 0.5;
-    tilt = near * 0.22 * fromSheet(flake);
-    peel = 0.004 * fromSheet(bumpy(place, 0.055));
+    // In all three directions, or the flakes would line up in rows on a slope.
+    vec3 grain = vPlace / 0.0014;
+    vec3 step3 = fwidth(grain);
+    float near = 1.0 - smoothstep(0.4, 1.2, max(step3.x, max(step3.y, step3.z)));
+    vec3 cell = fract(floor(grain) * vec3(0.1031, 0.103, 0.0973));
+    cell += dot(cell, cell.yxz + 33.33);
+    tilt = near * 0.12 * (fract((cell.xxy + cell.yxx) * cell.zyx) - 0.5);
+    peel = 0.0007 * fromSheet(bumpy(place, 0.09));
   #endif
   ${DUST}`;
 

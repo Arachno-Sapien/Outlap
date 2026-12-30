@@ -15,11 +15,13 @@ import {
 const RED = new Color(1, 0.01, 0.004);
 /** Any brighter and the camera would see them as orange. */
 const BRIGHT = { off: 0.07, on: 1.3 };
+/** How far the glow reaches, to the sides and up, m. */
+const REACH = new Vector2(0.14, 0.17);
 /**
- * How far the glow reaches round a lamp, to the sides and up, m. Tails are rounded,
- * and further to the side it would hang in the air.
+ * It begins this far inside the ends of a lamp, m. Lamps go round the corners of a
+ * tail, and further out the glow would hang in the air beside the car.
  */
-const REACH = new Vector2(0.09, 0.2);
+const INSET = 0.13;
 
 export class BrakeLights {
   readonly #lamps = new Set<MeshStandardMaterial>();
@@ -69,11 +71,12 @@ function roundLamps(lamps: Mesh): Mesh[] {
       const [size, middle] = [new Vector3(), new Vector3()];
       box.getSize(size);
       box.getCenter(middle);
-      const wide = new Vector2(size.x / 2, size.y / 2).add(REACH);
+      const half = new Vector2(Math.max(size.x / 2 - INSET, 0), size.y / 2);
+      const wide = half.clone().add(REACH);
       const glow = new Mesh(
         // It faces backwards, and stands just behind the lamp.
         new PlaneGeometry(2 * wide.x, 2 * wide.y).rotateY(Math.PI),
-        makeGlow(new Vector2(size.x / 2, size.y / 2)),
+        makeGlow(half),
       );
       glow.position.set(middle.x, middle.y, box.min.z - 0.02);
       glow.renderOrder = 4;
@@ -91,18 +94,22 @@ const makeGlow = (half: Vector2) =>
     },
     vertexShader: `
       varying vec2 at;
+      varying float facing;
       void main() {
         at = position.xy;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 seen = modelViewMatrix * vec4(position, 1.0);
+        facing = max(dot(normalize(normalMatrix * normal), normalize(-seen.xyz)), 0.0);
+        gl_Position = projectionMatrix * seen;
       }`,
     fragmentShader: `
       uniform vec2 half2;
       uniform vec3 red;
       uniform vec2 reach;
       varying vec2 at;
+      varying float facing;
       void main() {
         float away = length(max(abs(at) - half2, 0.0) / reach);
-        gl_FragColor = vec4(red, 0.5 * pow(max(1.0 - away, 0.0), 2.6));
+        gl_FragColor = vec4(red, 0.55 * facing * facing * pow(max(1.0 - away, 0.0), 2.2));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
