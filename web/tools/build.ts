@@ -479,7 +479,14 @@ export function facing(shape: BufferGeometry, out: Vector3): BufferGeometry {
   }
   if (total.dot(out) >= 0) return shape;
   // Mirrored twice, once to turn it over and once to put it back.
-  return mirrored(shape).applyMatrix4(new Matrix4().makeScale(1, -1, 1));
+  const turned = mirrored(shape).applyMatrix4(
+    new Matrix4().makeScale(1, -1, 1),
+  );
+  // That leaves its normals as they were, so it would be lit from behind.
+  // Shapes that have none yet get theirs later.
+  const { array = [] } = turned.attributes.normal ?? {};
+  for (let i = 0; i < array.length; i++) array[i] = -(array[i] as number);
+  return turned;
 }
 
 /** A line of the logo as a flat ribbon with sharp corners. */
@@ -674,7 +681,7 @@ export function addHelmet(part: Part, head: Point3) {
   // The chin guard sticks out under the visor.
   part.add(
     "marking",
-    ball([head[0] + 0.045, 0, head[2] - 0.062], [0.112, 0.09, 0.062], 24),
+    ball([head[0] + 0.045, head[1], head[2] - 0.062], [0.112, 0.09, 0.062], 24),
   );
   part.add("visor", shell([1.25, -1.25], [-0.16, 0.42], 0.003));
   part.add(
@@ -693,7 +700,7 @@ export function addHelmet(part: Part, head: Point3) {
             const round = Math.sqrt(1 - (y / 0.118) ** 2);
             return new Vector3(
               head[0] + 0.1435 * round * Math.cos(over),
-              side * y,
+              head[1] + side * y,
               head[2] + 0.1335 * round * Math.sin(over),
             );
           });
