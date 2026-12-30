@@ -171,21 +171,23 @@ try {
   const help = make("div");
   const keys = make("dl");
   help.append(keys);
-  const explain = () => explainControls(keys, bindings);
-  bindings.onChange = explain;
-  explain();
-
   let driven = setups.current;
+  const explain = () => explainControls(keys, bindings, driven);
+  bindings.onChange = explain;
+
   const drive = (spec: CarSpec, hasNewBody = false) => {
     // The name counts too, because best times are kept with it.
     if (!hasNewBody && JSON.stringify(spec) === JSON.stringify(driven)) return;
     driven = spec;
     game.setCar(spec);
-    tuneSound(spec);
+    suit(spec);
   };
-  const tuneSound = (spec: CarSpec) => {
+  /** Makes the page and the sound fit the car. */
+  const suit = (spec: CarSpec) => {
     const gears = spec.powertrain.gear_ratios?.length ?? 1;
     document.body.classList.toggle("has-gears", gears > 1);
+    document.body.classList.toggle("has-nitro", spec.nitro !== undefined);
+    explain();
     sound.tune({
       // An engine of the player's own is taken for a common one of its class.
       cylinders: engineIn(spec)?.cylinders ?? (spec.class === "kart" ? 2 : 4),
@@ -214,6 +216,7 @@ try {
         return true;
       },
       onView: () => seat.toggle(),
+      onGearbox: () => gearbox.toggle(),
       onFrame: (speed, seconds) => {
         panels.update(speed, seconds);
         pace.see(seconds);
@@ -223,7 +226,7 @@ try {
     () => pages.open !== "race" || isBusy(),
   );
 
-  tuneSound(driven);
+  suit(driven);
   const garage = mountGarage(find("garage"), {
     defaults,
     look,
@@ -285,7 +288,18 @@ try {
     },
     () => scene.isStrong(),
   );
+  const gearbox = mountSwitch({
+    store,
+    key: "outlap.gearbox",
+    text: "Automatic gears",
+    title: "The car changes gear by itself",
+    usual: true,
+    onChange: (isOn) => {
+      game.isAutomatic = isOn;
+    },
+  });
   help.append(
+    make("div", { className: "choices" }, gearbox.element),
     sound.element,
     graphics.element,
     make(
@@ -327,6 +341,7 @@ try {
     held: game.touched,
     reset: () => game.reset(),
     shift: (by) => game.shift(by),
+    isAutomatic: () => game.isAutomatic,
   });
   let isTouch = false;
   let isInside = false;
@@ -417,6 +432,7 @@ try {
     const wanted = bindings.actionOf(event.code);
     if (wanted === "menus" && pages.open === "race") panels.toggleAll();
     if (wanted === "view" && pages.open === "race") seat.toggle();
+    if (wanted === "gearbox" && pages.open === "race") gearbox.toggle();
     if (wanted === "sound") sound.toggle();
   });
 

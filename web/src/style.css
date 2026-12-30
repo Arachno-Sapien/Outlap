@@ -8,6 +8,7 @@
   --dust: #a9adb1;
   --marking: #ffd02b;
   --brake: #ff8a73;
+  --nitro: #8fbcff;
 
   color-scheme: dark;
   /* DIN is the lettering of road signs. Windows and macOS both ship one. */
@@ -1039,6 +1040,11 @@ body:not(.has-gears) .gears {
   opacity: 0.4;
 }
 
+/* Nor is there a button for nitro in a car without it. */
+body:not(.has-nitro) #touch .nitro {
+  display: none;
+}
+
 #touch svg {
   width: 45%;
   fill: none;
@@ -1072,6 +1078,10 @@ body:not(.has-gears) .gears {
 
 #touch .down.held {
   background: var(--brake);
+}
+
+#touch .nitro.held {
+  background: var(--nitro);
 }
 
 /* The room that panels can be dragged about in. */
@@ -1143,6 +1153,12 @@ body:not(.has-gears) .gears {
 
 #bar button[aria-pressed="true"] {
   background: rgb(255 255 255 / 0.16);
+}
+
+#panel-controls .choices button[aria-pressed="true"] {
+  color: var(--tarmac);
+  background: var(--chalk);
+  border-color: var(--chalk);
 }
 
 #change-controls .bindings button {
@@ -1262,6 +1278,61 @@ dd {
   font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--chalk);
+}
+
+/* Automatic or manual. */
+.mode {
+  margin-left: 0.375rem;
+  padding: 0 0.25rem;
+  color: var(--chalk);
+  text-decoration: none;
+  border: 1px solid var(--dust);
+  border-radius: 3px;
+}
+
+/* What is left of the nitro, under the rest of the dash. */
+.bottle {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  color: var(--dust);
+}
+
+.bottle [role="meter"] {
+  flex: 1;
+  height: 0.625rem;
+  background:
+    linear-gradient(var(--nitro), var(--nitro)) no-repeat left / var(--at, 100%)
+    100% rgb(255 255 255 / 0.12);
+  border-radius: 2px;
+}
+
+/* On a phone it stands beside the speed, or it would reach down to the buttons. */
+.touch #panel-dash > div {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.touch .bottle {
+  align-items: stretch;
+  margin: 0;
+  font-size: 0;
+}
+
+.touch .bottle [role="meter"] {
+  width: 0.5rem;
+  height: auto;
+  background:
+    linear-gradient(var(--nitro), var(--nitro)) no-repeat bottom / 100%
+    var(--at, 100%) rgb(255 255 255 / 0.12);
+}
+
+body:not(.has-gears) .mode,
+body:not(.has-nitro) .bottle {
+  display: none;
 }
 
 .pedals {

@@ -88,7 +88,12 @@ test("a steering wheel turns the front wheels exactly as far as it says", () => 
   const drive = new Drive();
   drive.hold({ throttle: 1 }, 1);
   drive.step({ steer: 0.3, throttle: 0.4, keyboard: false, direct: true });
-  assert.deepEqual(drive.controls, { throttle: 0.4, brake: 0, steer: 0.3 });
+  assert.deepEqual(drive.controls, {
+    throttle: 0.4,
+    brake: 0,
+    steer: 0.3,
+    nitro: false,
+  });
 });
 
 test("full lock is there when parking", () => {

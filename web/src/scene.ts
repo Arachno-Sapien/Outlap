@@ -41,6 +41,7 @@ import {
 } from "./car.ts";
 import type { CarState } from "./car-state.ts";
 import { finish } from "./finish.ts";
+import { exhaustsOf, Flames } from "./flames.ts";
 import { Lens, timeWork } from "./lens.ts";
 import { type Look, PAINT } from "./look.ts";
 import { FAR, GRASS } from "./plants.ts";
@@ -106,6 +107,8 @@ export interface Pose {
   slide: number[];
   /** How many wheels are off the tarmac. */
   onGrass: number;
+  /** Whether nitro is burning. */
+  isBoosting: boolean;
 }
 
 /** A car that isn't finished yet. */
@@ -177,6 +180,9 @@ export class TrackScene {
   /** How far the driver's head is turned, rad. */
   #glance = 0;
   readonly #smoke = new Smoke();
+  #flames = new Flames([]);
+  /** Follows `isBoosting` from 0 to 1, for the camera. */
+  #boost = 0;
   /** Seconds of driving so far, which the shaking of the camera goes by. */
   #clock = 0;
   /** Some people get sick from a picture that shakes and blurs. */
@@ -419,6 +425,7 @@ export class TrackScene {
       : boxCar(spec);
     if (this.#spareWheel) this.#face.attachTo(this.#parts.steeringWheel);
     this.#parts.car.add(makeShadow(spec));
+    this.#flames = new Flames(exhaustsOf(this.#parts.body));
     const { front, back, side } = boxOf(spec);
     // Wings and mirrors reach a little further than what hits a cone.
     this.#room.low.set(-back - 0.45, -side - 0.25, 0.07);
@@ -446,6 +453,7 @@ export class TrackScene {
   drawShowroom(turn: number, seconds: number, aside: { x: number; y: number }) {
     // What was in the air when the player left the race would hang there.
     this.#smoke.points.visible = false;
+    this.#flames.burn(false, 0);
     const { car, body, wheels } = this.#parts;
     car.position.set(0, 0, 0);
     car.rotation.z = 0;
@@ -534,6 +542,7 @@ export class TrackScene {
     if (this.#still.matches) this.#lens?.cut();
     else this.#shake(pose, seconds);
     this.#raise(pose, seconds);
+    this.#flames.burn(pose.isBoosting, this.#still.matches ? 0 : seconds);
     this.#show(seconds);
   }
 
@@ -616,7 +625,9 @@ export class TrackScene {
   #follow(pose: Pose, seconds: number) {
     // Seeing wider makes the road at the sides go by faster.
     const rush = this.#still.matches ? 0 : Math.min(pose.speed / 40, 1) ** 1.5;
-    this.#frame(FIELD_OF_VIEW + 8 * rush, NEAR);
+    const wanted = pose.isBoosting && !this.#still.matches ? 1 : 0;
+    this.#boost += (wanted - this.#boost) * (1 - Math.exp(-seconds * 6));
+    this.#frame(FIELD_OF_VIEW + 8 * rush + 6 * this.#boost, NEAR);
     this.#camera.up.set(0, 0, 1);
     // Catches up by the same share per second at any frame rate.
     const turn = pose.heading - this.#heading;

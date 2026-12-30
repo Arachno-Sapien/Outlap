@@ -13,6 +13,7 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
 } from "three";
+import { gearName } from "./gearbox.ts";
 
 /** The screen, with the shift lights along its top. */
 export const SCREEN = { x: 0, y: 0.03, width: 0.1, height: 0.0625 };
@@ -94,6 +95,7 @@ export const DIALS: WheelDial[] = [
 
 /** What the screen shows. */
 export interface Readout {
+  /** Reverse is -1. */
   gear: number;
   /** m/s. */
   speed: number;
@@ -107,6 +109,8 @@ export interface Readout {
   last: number | undefined;
   throttle: number;
   brake: number;
+  /** What is left in the bottle, 0 to 1, in a car that has one. */
+  nitro: number | undefined;
   /** Slip of each tyre as a share of what grips best. */
   tyres: number[];
 }
@@ -235,7 +239,7 @@ function drawScreen(context: CanvasRenderingContext2D, now: Readout) {
   write(`${Math.round(now.rpm / 100) * 100} rpm`, 92, 254, 27, "#ffd02b");
   box(182, 106, 148, 156, "#11161b");
   write(
-    String(now.gear),
+    gearName(now.gear),
     256,
     238,
     156,
@@ -246,11 +250,18 @@ function drawScreen(context: CanvasRenderingContext2D, now: Readout) {
     box(x, y, 46, 68, tyreColour(used));
   });
 
-  // The pedals grow outwards from the middle: brake left, throttle right.
-  box(14, 278, 238, 28, "#20262c");
-  box(260, 278, 238, 28, "#20262c");
-  box(252 - 238 * now.brake, 278, 238 * now.brake, 28, "#ff4b33");
-  box(260, 278, 238 * now.throttle, 28, "#25e06c");
+  // The pedals grow outwards from the middle: brake left, throttle right. They
+  // make room for the nitro in a car that has it.
+  const [top, height] = now.nitro === undefined ? [278, 28] : [270, 16];
+  box(14, top, 238, height, "#20262c");
+  box(260, top, 238, height, "#20262c");
+  box(252 - 238 * now.brake, top, 238 * now.brake, height, "#ff4b33");
+  box(260, top, 238 * now.throttle, height, "#25e06c");
+  if (now.nitro !== undefined) {
+    write("NITRO", 14, 312, 24, "#8fbcff", "left");
+    box(100, 294, 398, 18, "#20262c");
+    box(100, 294, 398 * now.nitro, 18, "#8fbcff");
+  }
 }
 
 /** Letters on the buttons and names beside them, drawn once. */

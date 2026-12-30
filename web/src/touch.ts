@@ -42,12 +42,17 @@ interface Options {
   reset(): void;
   /** Changes gear by one, up or down. */
   shift(by: 1 | -1): void;
+  /** Whether the car changes gear by itself. */
+  isAutomatic(): boolean;
 }
 
 const ARROW =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5 12 7.5l8 9" /></svg>';
 
-export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
+export function mountTouch(
+  root: HTMLElement,
+  { held, reset, shift, isAutomatic }: Options,
+) {
   const fingers = new Fingers(held);
   const button = (className: string, ariaLabel: string, text = "") => {
     const element = make("button", { type: "button", className, ariaLabel });
@@ -57,8 +62,8 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
     else element.innerHTML = ARROW;
     return element;
   };
-  const drive = (key: Action, className: string, label: string) => {
-    const element = button(className, label);
+  const drive = (key: Action, className: string, label: string, text = "") => {
+    const element = button(className, label, text);
     element.dataset.key = key;
     return element;
   };
@@ -77,8 +82,9 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
     drive("brake", "down", "Brake"),
     drive("left", "left", "Steer left"),
     drive("right", "right", "Steer right"),
+    drive("nitro", "tap nitro", "Nitro", "Nitro"),
   ] as const;
-  const [up, down, left, right] = keys;
+  const [up, down, left, right, nitro] = keys;
   root.append(
     make(
       "div",
@@ -96,6 +102,8 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
       "div",
       { className: "pads" },
       tap("R", "Start again", reset),
+      // Nitro is for the straights, where the thumb that steers has nothing to do.
+      nitro,
       left,
       right,
     ),
@@ -128,8 +136,11 @@ export function mountTouch(root: HTMLElement, { held, reset, shift }: Options) {
     if (!fingers.has(finger)) return;
     fingers.put(finger, keyAt(event));
     show();
-    // The thumb on the throttle can change gear without letting go of it.
-    const gear = under(event)?.closest<HTMLElement>("#touch [data-shift]");
+    // The thumb on the throttle can change gear without letting go of it. Not in
+    // automatic, or a thumb that wanders would end that without being noticed.
+    const gear =
+      !isAutomatic() &&
+      under(event)?.closest<HTMLElement>("#touch [data-shift]");
     if (!gear) {
       slidOnto.delete(finger);
     } else if (slidOnto.get(finger) !== gear) {

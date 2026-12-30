@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { type CarState, readState } from "../src/car-state.ts";
 import { type Controls, type Demand, Hands } from "../src/controls.ts";
 import { STEPS_PER_SECOND } from "../src/fixed-steps.ts";
+import { Gearbox } from "../src/gearbox.ts";
 import { boxOf, type Run } from "../src/run.ts";
 import type { CarSpec } from "../src/spec.ts";
 import type { Point } from "../src/track.ts";
@@ -16,6 +17,7 @@ initSync({ module: file("../src/wasm/outlap_wasm_bg.wasm") });
 const read = (name: string): CarSpec =>
   JSON.parse(file(`../../cars/${name}.json`).toString());
 export const spec = read("reference-ev");
+export const formulaCv = read("reference-cv");
 export const KARTS = [read("kart-ev"), read("kart-cv")];
 /** The Tarn, the Bulwark GT and the Perigee. */
 export const ROAD_CARS = [
@@ -41,6 +43,8 @@ export class Drive {
   state: CarState;
   controls: Controls = { throttle: 0, brake: 0, steer: 0, nitro: false };
   gear = 1;
+  /** Chooses the gear if there is one, as in the game. */
+  gearbox: Gearbox | undefined;
 
   constructor(car = spec) {
     this.#sim = new Sim(JSON.stringify(car));
@@ -49,8 +53,12 @@ export class Drive {
     this.state = readState(this.#sim.state(), this.#front);
   }
 
-  step(demand: Partial<Demand>) {
-    this.controls = this.#hands.move({ ...NOTHING, ...demand }, this.state);
+  step(asked: Partial<Demand>) {
+    let demand: Demand = { ...NOTHING, ...asked };
+    if (this.gearbox) {
+      ({ gear: this.gear, demand } = this.gearbox.move(demand, this.state));
+    }
+    this.controls = this.#hands.move(demand, this.state);
     const { throttle, brake, steer, nitro } = this.controls;
     this.#sim.step(throttle, brake, steer, this.gear, nitro);
     this.state = readState(this.#sim.state(), this.#front);
@@ -64,6 +72,12 @@ export class Drive {
   get sideslip(): number {
     return Math.atan2(this.state.left, this.state.forward);
   }
+}
+
+/** A car with the game's own gearbox. */
+export function withGearbox(car: CarSpec, isAutomatic = true) {
+  const gearbox = new Gearbox(car, peakSlip(), isAutomatic);
+  return Object.assign(new Drive(car), { gearbox });
 }
 
 /**

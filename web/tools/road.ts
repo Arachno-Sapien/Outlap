@@ -9,6 +9,7 @@ import {
   LatheGeometry,
   Matrix4,
   Vector2,
+  Vector3,
 } from "three";
 import {
   addDriver,
@@ -17,6 +18,7 @@ import {
   type Point3,
   place,
   TO_GLTF,
+  v,
   writeCar,
 } from "./build.ts";
 import { makeSteeringWheel } from "./steering-wheel.ts";
@@ -108,6 +110,13 @@ interface Seated {
   elbow: Point3;
 }
 
+/** The end of an exhaust pipe, where the game puts flames when nitro burns. */
+interface Pipe {
+  at: Point3;
+  /** Which way the gas comes out. */
+  out: Point3;
+}
+
 /** Puts a body on its wheels with a driver in it, and writes it to assets/cars. */
 export async function finishCar(
   name: string,
@@ -116,6 +125,7 @@ export async function finishCar(
   { chassis, tyres }: Measured,
   makeOwnWheel: () => Part,
   { column, lean, eyes, elbow }: Seated,
+  pipes: Pipe[] = [],
 ) {
   const { wheelbase, track_front, track_rear } = chassis;
   const car = new Group();
@@ -132,6 +142,16 @@ export async function finishCar(
     const matrix = TO_GLTF.clone().multiply(turn);
     const wheel = makeOwnWheel().build(`Wheel_${corner}`, matrix);
     car.add(place(wheel, [x, y, tyres.radius]));
+  }
+  for (const [index, { at, out }] of pipes.entries()) {
+    const end = place(new Group(), at);
+    end.name = `Exhaust_${index + 1}`;
+    // The gas goes along its z.
+    end.quaternion.setFromUnitVectors(
+      new Vector3(0, 0, 1),
+      v(out).applyMatrix4(TO_GLTF).normalize(),
+    );
+    car.add(end);
   }
   // The column leans back towards the driver, who turns the wheel round its z.
   const holder = place(new Group(), column);

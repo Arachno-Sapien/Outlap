@@ -85,6 +85,7 @@ test("wheel and pedals drive, with full lock where it was learned", () => {
     throttle: 0,
     brake: 0,
     steer: 0,
+    nitro: false,
     keyboard: false,
     direct: true,
   });
@@ -134,6 +135,16 @@ test("only the buttons that were learned do anything", () => {
     [...pressedOnWheel(learnAll(), rig({}, [4, 5]))],
     ["gearUp"],
   );
+});
+
+test("a button on the wheel can be for nitro, and doesn't have to be", () => {
+  const setup = learnAll();
+  assert.equal(demandFromWheel(setup, rig({}, [7])).nitro, false);
+  const nitro = learn("nitro", [rig({}, [7]), rig()], setup);
+  assert.ok(nitro);
+  setup.nitro = nitro;
+  assert.equal(demandFromWheel(setup, rig({}, [7])).nitro, true);
+  assert.equal(demandFromWheel(setup, rig({}, [4])).nitro, false);
 });
 
 test("a learned wheel is remembered, and nonsense is ignored", () => {

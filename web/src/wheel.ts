@@ -26,7 +26,7 @@ export interface Binding {
 }
 
 export type ButtonAction = "gearUp" | "gearDown" | "reset";
-export type Action = "steer" | "throttle" | "brake" | ButtonAction;
+export type Action = "steer" | "throttle" | "brake" | "nitro" | ButtonAction;
 
 export interface WheelSetup extends Partial<Record<Action, Binding>> {
   steer: Binding;
@@ -81,7 +81,7 @@ export function demandFromWheel(
     throttle: pedal(setup.throttle),
     brake: pedal(setup.brake),
     steer: clamp(travel(setup.steer, devices), -1, 1),
-    nitro: false,
+    nitro: setup.nitro !== undefined && travel(setup.nitro, devices) > 0.5,
     keyboard: false,
     direct: true,
   };

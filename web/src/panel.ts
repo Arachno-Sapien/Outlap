@@ -1,6 +1,7 @@
 // What the car is doing: the dash for driving, and telemetry for the details.
 import type { CarState, WheelState } from "./car-state.ts";
 import type { Controls } from "./controls.ts";
+import { gearName } from "./gearbox.ts";
 import { make } from "./make.ts";
 
 const G = 9.81;
@@ -8,10 +9,17 @@ const DEGREES = 180 / Math.PI;
 /** Quick enough to follow, slow enough to read. */
 const UPDATES_PER_SECOND = 10;
 
-/** Speed, gear and pedals, big enough to read while driving. */
+/** Speed, gear, pedals and nitro, big enough to read while driving. */
 export class Dash {
   readonly #speed = make("strong");
   readonly #gear = make("strong");
+  readonly #mode = make("abbr", { className: "mode", role: "img" });
+  readonly #nitro = make("span", {
+    role: "meter",
+    ariaLabel: "Nitro left",
+    ariaValueMin: "0",
+    ariaValueMax: "100",
+  });
   readonly #bars = {
     throttle: make("span", { className: "throttle" }),
     brake: make("span", { className: "brake" }),
@@ -23,7 +31,7 @@ export class Dash {
       make(
         "div",
         { className: "dash" },
-        make("p", {}, this.#gear, make("span", { textContent: "gear" })),
+        make("p", {}, this.#gear, make("span", {}, "gear", this.#mode)),
         make("p", {}, this.#speed, make("span", { textContent: "km/h" })),
         // The same as the pedals underfoot, so there is nothing to read out.
         make(
@@ -34,15 +42,30 @@ export class Dash {
           this.#bars.steer,
         ),
       ),
+      make("p", { className: "bottle" }, "nitro", this.#nitro),
     );
   }
 
   /** Call every frame. */
-  show(car: CarState, { throttle, brake, steer }: Controls) {
+  show(
+    car: CarState,
+    { throttle, brake, steer }: Controls,
+    isAutomatic: boolean,
+  ) {
     const speed = (car.speed * 3.6).toFixed(0);
     if (this.#speed.textContent !== speed) this.#speed.textContent = speed;
-    const gear = String(car.gear);
+    const gear = gearName(car.gear);
     if (this.#gear.textContent !== gear) this.#gear.textContent = gear;
+    const mode = isAutomatic ? "Automatic" : "Manual";
+    if (this.#mode.title !== mode) {
+      this.#mode.title = this.#mode.ariaLabel = mode;
+      this.#mode.textContent = mode.charAt(0);
+    }
+    const left = (car.nitro * 100).toFixed(0);
+    if (this.#nitro.ariaValueNow !== left) {
+      this.#nitro.ariaValueNow = left;
+      this.#nitro.style.setProperty("--at", `${left}%`);
+    }
     for (const [name, value] of Object.entries({ throttle, brake, steer })) {
       this.#bars[name as "throttle"].style.setProperty(
         "--at",

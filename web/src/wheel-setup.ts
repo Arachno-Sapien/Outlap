@@ -11,7 +11,7 @@ import {
 interface Step {
   action: Action;
   text: string;
-  /** Not every wheel has paddles, and electric cars have one gear. */
+  /** Not every wheel has paddles or spare buttons. */
   isOptional?: boolean;
 }
 
@@ -36,6 +36,11 @@ const STEPS: Step[] = [
   {
     action: "gearDown",
     text: "Pull the paddle or button for a lower gear.",
+    isOptional: true,
+  },
+  {
+    action: "nitro",
+    text: "Press the button for nitro, which only some road cars have.",
     isOptional: true,
   },
   {

@@ -10,6 +10,7 @@ import {
   SLOTS,
 } from "./bindings.ts";
 import { make } from "./make.ts";
+import type { CarSpec } from "./spec.ts";
 import { connectedDevices } from "./wheel.ts";
 
 interface Options {
@@ -20,8 +21,12 @@ interface Options {
   onWheel(): void;
 }
 
-/** Lists the controls as they are now. */
-export function explainControls(list: HTMLElement, bindings: Bindings) {
+/** Lists the controls as they are now, as far as this car has a use for them. */
+export function explainControls(
+  list: HTMLElement,
+  bindings: Bindings,
+  { powertrain, nitro }: CarSpec,
+) {
   const key = (action: Action) => {
     const [first, second] = bindings.keysFor(action);
     return keyName(first ?? second);
@@ -34,6 +39,11 @@ export function explainControls(list: HTMLElement, bindings: Bindings) {
       : [key("throttle"), key("brake"), key("left"), key("right")].join(", "),
     Reset: key("reset"),
     Gears: `${key("gearUp")} up, ${key("gearDown")} down`,
+    Gearbox: `${key("gearbox")} for automatic or manual`,
+    ...(powertrain.reverse_ratio && {
+      Reverse: `Stop, then hold ${key("brake")}. In manual, ${key("gearDown")} from first`,
+    }),
+    ...(nitro && { Nitro: `Hold ${key("nitro")} on the throttle` }),
     Gamepad: isUsual
       ? "Left stick, triggers, Y to reset"
       : `Left stick, ${button("throttle")}, ${button("brake")}`,

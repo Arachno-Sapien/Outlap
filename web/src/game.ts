@@ -1,8 +1,9 @@
 // Runs the physics in fixed steps and draws in between them.
 import type { Action, Bindings } from "./bindings.ts";
 import { type CarState, readState } from "./car-state.ts";
-import { type Controls, Hands } from "./controls.ts";
+import { type Controls, Hands, isBoosting } from "./controls.ts";
 import { FixedSteps, STEPS_PER_SECOND } from "./fixed-steps.ts";
+import { Gearbox } from "./gearbox.ts";
 import { Input } from "./input.ts";
 import type { Minimap } from "./minimap.ts";
 import type { Dash, Panel } from "./panel.ts";
@@ -47,6 +48,11 @@ export interface Shown {
   onShow(seconds: number): boolean;
   /** Called when a gamepad asks for the driver's view, or to leave it. */
   onView(): void;
+  /**
+   * Called to change between automatic and manual gears, when a gamepad asks for
+   * it or because the player has changed gear. Answer by setting `isAutomatic`.
+   */
+  onGearbox(): void;
 }
 
 export class Game {
@@ -58,8 +64,8 @@ export class Game {
   #spec: CarSpec;
   #sim: Sim;
   #hands: Hands;
+  #gearbox: Gearbox;
   #run: Run;
-  #gear = 1;
   #before: Moment;
   #now: Moment;
   #lastFrame = 0;
@@ -82,6 +88,7 @@ export class Game {
         reset: () => this.reset(),
         shift: (by) => this.shift(by),
         view: () => shown.onView(),
+        gearbox: () => shown.onGearbox(),
       },
       bindings,
       isPaused,
@@ -89,6 +96,7 @@ export class Game {
     this.#spec = spec;
     this.#sim = new Sim(JSON.stringify(spec));
     this.#hands = new Hands(spec, peakSlip());
+    this.#gearbox = new Gearbox(spec, peakSlip());
     this.#now = this.#before = this.#standing();
     const lot = fenced(track);
     this.#run = new Run(lot, boxOf(spec));
@@ -123,7 +131,7 @@ export class Game {
     this.#sim.free();
     this.#sim = new Sim(JSON.stringify(this.#spec));
     this.#hands = new Hands(this.#spec, peakSlip());
-    this.#gear = 1;
+    this.#gearbox = new Gearbox(this.#spec, peakSlip(), this.isAutomatic);
     this.#now = this.#before = this.#standing();
     this.#run = new Run(track, boxOf(this.#spec));
     this.#lastLap = undefined;
@@ -133,10 +141,23 @@ export class Game {
     this.#scene.snapCamera(0);
   }
 
-  /** Changes gear by one, up or down, if there is another. */
+  /**
+   * Changes gear by one, up or down, if there is another. Whoever does that wants
+   * to go on doing it, so it leaves the automatic.
+   */
   shift(by: 1 | -1) {
-    const gears = this.#spec.powertrain.gear_ratios?.length ?? 1;
-    this.#gear = Math.min(Math.max(this.#gear + by, 1), gears);
+    if (!this.#gearbox.hasGears) return;
+    if (this.isAutomatic) this.#shown.onGearbox();
+    this.#gearbox.shift(by);
+  }
+
+  /** Whether the car changes gear by itself. */
+  get isAutomatic(): boolean {
+    return this.#gearbox.isAutomatic;
+  }
+
+  set isAutomatic(isAutomatic: boolean) {
+    this.#gearbox.isAutomatic = isAutomatic;
   }
 
   /** What is held with a finger on the screen, for the page to fill in. */
@@ -201,9 +222,10 @@ export class Game {
       const steps = this.#steps.advance(seconds);
       for (let i = 0; i < steps; i++) {
         const { state, spin } = this.#now;
-        const controls = this.#hands.move(demand, state);
+        const wanted = this.#gearbox.move(demand, state);
+        const controls = this.#hands.move(wanted.demand, state);
         const { throttle, brake, steer, nitro } = controls;
-        this.#sim.step(throttle, brake, steer, this.#gear, nitro);
+        this.#sim.step(throttle, brake, steer, wanted.gear, nitro);
         const next = this.#readState();
         for (const cone of this.#run.step(state, next)) {
           this.#scene.knockCone(cone, next);
@@ -227,7 +249,7 @@ export class Game {
       this.#scene.draw(this.#pose(), seconds);
       const { state, controls } = this.#now;
       this.#shown.telemetry.show(state, seconds);
-      this.#shown.dash.show(state, controls);
+      this.#shown.dash.show(state, controls, this.isAutomatic);
       this.#shown.run.show();
       this.#shown.map.show(state);
       const grass = this.#run.wheelsOnGrass;
@@ -251,6 +273,7 @@ export class Game {
       revs: turns / fastest,
       clock: this.#run.clock,
       last: this.#lastLap,
+      nitro: this.#spec.nitro && state.nitro,
       throttle: controls.throttle,
       brake: controls.brake,
       tyres: state.wheels.map(
@@ -283,6 +306,7 @@ export class Game {
           Math.hypot(slipRatio, Math.tan(slipAngle)) / peakSlip(),
       ),
       onGrass: this.#run.wheelsOnGrass,
+      isBoosting: isBoosting(this.#spec, b.controls, b.state),
     };
   }
 }

@@ -14,6 +14,7 @@ test("two thumbs drive and steer at once", () => {
     throttle: 1,
     brake: 0,
     steer: 1,
+    nitro: false,
     keyboard: true,
   });
   fingers.lift(2);

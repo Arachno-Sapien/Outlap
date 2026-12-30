@@ -8,6 +8,8 @@ export const ACTIONS = {
   right: "Steer right",
   gearUp: "Gear up",
   gearDown: "Gear down",
+  gearbox: "Automatic or manual gears",
+  nitro: "Nitro",
   reset: "Start again",
   view: "Driver's view",
   menus: "Hide the menus",
@@ -19,7 +21,7 @@ const NAMES = Object.keys(ACTIONS) as Action[];
 /** A gamepad steers with its left stick, and has buttons for these. */
 export const ON_PAD: ReadonlySet<Action> = new Set([
   ...(["throttle", "brake", "gearUp", "gearDown"] as const),
-  ...(["reset", "view"] as const),
+  ...(["gearbox", "nitro", "reset", "view"] as const),
 ]);
 /** Each action can have this many keys. */
 export const SLOTS = 2;
@@ -34,6 +36,8 @@ const USUAL_KEYS: Keys = {
   right: ["ArrowRight", "KeyD"],
   gearUp: ["KeyE", null],
   gearDown: ["KeyQ", null],
+  gearbox: ["KeyG", null],
+  nitro: ["Space", "KeyN"],
   reset: ["KeyR", null],
   view: ["KeyC", null],
   menus: ["KeyH", null],
@@ -45,6 +49,8 @@ const USUAL_BUTTONS: Buttons = {
   brake: 6,
   gearUp: 5,
   gearDown: 4,
+  gearbox: 1,
+  nitro: 0,
   reset: 3,
   view: 2,
 };
@@ -81,8 +87,11 @@ export class Bindings {
   }
 
   get isUsual(): boolean {
-    const now = JSON.stringify([this.#keys, this.#buttons]);
-    return now === JSON.stringify([USUAL_KEYS, USUAL_BUTTONS]);
+    return NAMES.every(
+      (action) =>
+        this.#buttons[action] === USUAL_BUTTONS[action] &&
+        String(this.#keys[action]) === String(USUAL_KEYS[action]),
+    );
   }
 
   /** Gives an action a key. Returns the action that had it before. */
@@ -134,6 +143,9 @@ export class Bindings {
     if (typeof kept?.keys !== "object" || typeof kept.buttons !== "object") {
       return;
     }
+    // `null` is an object too.
+    const keptKeys = kept.keys ?? {};
+    const keptButtons = kept.buttons ?? {};
     const used = new Set<unknown>();
     /** Each key once, or it would do two things. */
     const once = (code: unknown) => {
@@ -143,13 +155,21 @@ export class Bindings {
       used.add(code);
       return code;
     };
-    for (const action of NAMES) {
-      const keys = kept.keys?.[action];
-      if (!Array.isArray(keys)) return;
+    const isKept = (action: Action) => Array.isArray(keptKeys[action]);
+    const usedButtons = new Set<unknown>(Object.values(keptButtons));
+    // What the game couldn't do yet when this was stored comes last. It gets its
+    // usual keys and button, but only those that the player left free.
+    for (const action of [
+      ...NAMES.filter(isKept),
+      ...NAMES.filter((name) => !isKept(name)),
+    ]) {
+      const keys = isKept(action) ? keptKeys[action] : USUAL_KEYS[action];
       this.#keys[action] = Array.from({ length: SLOTS }, (_, i) =>
-        once(keys[i]),
+        once(keys?.[i]),
       );
-      const button = kept.buttons?.[action];
+      const usual = USUAL_BUTTONS[action];
+      const isFreeButton = !isKept(action) && !usedButtons.has(usual);
+      const button = isFreeButton ? usual : keptButtons[action];
       delete this.#buttons[action];
       const isButton = Number.isInteger(button) && Number(button) >= 0;
       if (ON_PAD.has(action) && isButton) this.#buttons[action] = button;

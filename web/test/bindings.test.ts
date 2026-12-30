@@ -59,6 +59,51 @@ test("stored nonsense leaves the usual controls", () => {
   assert.equal(bindings.buttonFor("reset"), undefined);
 });
 
+/** What an older version stored, before there was a gearbox or nitro. */
+function olderThanNitro(change: (bindings: Bindings) => void) {
+  const store = memory();
+  const bindings = new Bindings(store);
+  bindings.reset();
+  change(bindings);
+  const kept = JSON.parse(store.getItem("outlap.controls") ?? "");
+  for (const action of ["gearbox", "nitro"]) {
+    delete kept.keys[action];
+    delete kept.buttons[action];
+  }
+  return new Bindings(memory(JSON.stringify(kept)));
+}
+
+test("controls from before there was nitro keep every choice", () => {
+  const same = olderThanNitro(() => {});
+  assert.ok(same.isUsual, "nothing was changed, so nothing is now");
+
+  const bindings = olderThanNitro((old) => {
+    old.setKey("sound", 0, "KeyN");
+    old.setKey("throttle", 1, "KeyG");
+    old.setButton("reset", 0);
+  });
+  assert.equal(bindings.actionOf("KeyN"), "sound");
+  assert.equal(bindings.actionOf("KeyG"), "throttle");
+  assert.equal(bindings.buttonFor("reset"), 0);
+  assert.equal(bindings.buttonFor("throttle"), 7);
+  assert.equal(bindings.actionOf("KeyH"), "menus");
+  // The new ones get what is left of their usual keys and buttons.
+  assert.deepEqual(bindings.keysFor("nitro"), ["Space", null]);
+  assert.deepEqual(bindings.keysFor("gearbox"), [null, null]);
+  assert.equal(bindings.buttonFor("nitro"), undefined);
+  assert.equal(bindings.buttonFor("gearbox"), 1);
+});
+
+test("a new action that the player leaves without a key stays that way", () => {
+  const store = memory();
+  const bindings = new Bindings(store);
+  bindings.setKey("sound", 1, "KeyG");
+  bindings.setButton("reset", 1);
+  const again = new Bindings(store);
+  assert.deepEqual(again.keysFor("gearbox"), [null, null]);
+  assert.equal(again.buttonFor("gearbox"), undefined);
+});
+
 test("keys and buttons have names that people know", () => {
   assert.deepEqual(
     ["ArrowUp", "KeyW", "Digit1", "ShiftLeft", "BracketLeft", null].map(

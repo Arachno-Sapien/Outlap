@@ -40,6 +40,22 @@ const LIFT_TIME = 0.08;
 const KART_GRIP = 0.7;
 /** Below this speed full lock is allowed, for turning round, m/s. */
 const PARKING_SPEED = 6;
+/** How hard a fully held key may turn a car that is in reverse, m/s^2. */
+const REVERSE_PULL = 6;
+/** Above this speed it is less, because the tyres have to stop the car too, m/s. */
+const REVERSE_PACE = 7;
+
+/** Whether nitro is burning, which it only does on the throttle, going forwards. */
+export const isBoosting = (
+  { nitro }: Pick<CarSpec, "nitro">,
+  controls: Pick<Controls, "nitro" | "throttle">,
+  car: Pick<CarState, "gear" | "nitro">,
+): boolean =>
+  nitro !== undefined &&
+  controls.nitro &&
+  controls.throttle > 0 &&
+  car.gear > 0 &&
+  car.nitro > 0;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
@@ -78,7 +94,10 @@ export class Hands {
     const steer = demand.direct
       ? demand.steer
       : this.#steer(this.#turn, car, before.steer);
-    if (!demand.keyboard) {
+    // In reverse everyone gets the help with the pedals. The brakes are set to
+    // hold the front wheels hardest, and when those lock at the back of a car that
+    // is going backwards, it spins.
+    if (!demand.keyboard && car.gear > 0) {
       const { throttle, brake, nitro } = demand;
       this.#controls = { throttle, brake, steer, nitro };
       return this.#controls;
@@ -128,6 +147,17 @@ export class Hands {
    * a real car when you relax your grip. In a slide that is opposite lock.
    */
   #steer(turn: number, car: CarState, before: number): number {
+    const lock = this.#spec.steering.max_angle;
+    const angle =
+      car.gear < 0 ? turn * this.#reverseLock(car) : this.#follow(turn, car);
+    return towards(
+      before,
+      clamp(angle / lock, -1, 1),
+      STEER_SPEED / lock / STEPS_PER_SECOND,
+    );
+  }
+
+  #follow(turn: number, car: CarState): number {
     const { wheelbase, front_weight } = this.#spec.chassis;
     const toFrontAxle = wheelbase * (1 - front_weight);
     const sideways = car.left + car.yawRate * toFrontAxle;
@@ -135,15 +165,21 @@ export class Hands {
     const travel = car.forward > 1 ? Math.atan2(sideways, car.forward) : 0;
     const slowness = PARKING_SPEED / Math.max(car.speed, 1);
     const share = this.#spec.class === "kart" ? KART_GRIP : 1;
-    const angle =
-      travel + turn * share * this.#peakSlip * Math.max(slowness, 1);
+    return travel + turn * share * this.#peakSlip * Math.max(slowness, 1);
+  }
 
-    const lock = this.#spec.steering.max_angle;
-    return towards(
-      before,
-      clamp(angle / lock, -1, 1),
-      STEER_SPEED / lock / STEPS_PER_SECOND,
-    );
+  /**
+   * In reverse the wheels that steer are at the back, where all of their grip
+   * would throw the car round. So the angle is one that makes a gentle turn:
+   *
+   *   pull = speed^2 / radius, and radius = wheelbase / tan(angle)
+   *
+   * That is far more than full lock when the car hardly moves.
+   */
+  #reverseLock({ speed }: CarState): number {
+    const { wheelbase } = this.#spec.chassis;
+    const pull = REVERSE_PULL * Math.min(REVERSE_PACE / speed, 1);
+    return Math.atan2(pull * wheelbase, speed ** 2);
   }
 
   /** How much of a pedal to keep: all of it up to peak slip, none at twice that. */

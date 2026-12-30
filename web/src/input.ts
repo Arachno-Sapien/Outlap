@@ -7,8 +7,9 @@ import {
   type WheelSetup,
 } from "./wheel.ts";
 
+/** What is held, and not pressed once. */
 const DRIVING: ReadonlySet<Action> = new Set([
-  ...(["throttle", "brake", "left", "right"] as const),
+  ...(["throttle", "brake", "left", "right", "nitro"] as const),
 ]);
 
 /** Worn sticks rest a little off centre. */
@@ -21,7 +22,7 @@ export function demandFromKeys(held: ReadonlySet<Action>): Demand {
     throttle: pressed("throttle"),
     brake: pressed("brake"),
     steer: pressed("left") - pressed("right"),
-    nitro: false,
+    nitro: held.has("nitro"),
     keyboard: true,
   };
 }
@@ -45,7 +46,7 @@ export function demandFromPad(
     // Sticks count right as positive, the physics left. The curve makes small
     // corrections easier.
     steer: pushed === 0 ? 0 : -Math.sign(stick) * pushed ** 1.5,
-    nitro: false,
+    nitro: pressed("nitro") > 0.5,
     keyboard: false,
   };
 }
@@ -56,6 +57,8 @@ interface Actions {
   shift(by: 1 | -1): void;
   /** Goes to the driver's view, or back. */
   view(): void;
+  /** Changes between automatic and manual gears. */
+  gearbox(): void;
 }
 
 /** Listens to the keyboard and polls the wheel or gamepad. */
@@ -86,7 +89,7 @@ export class Input {
       if (!action) return;
       if (DRIVING.has(action)) {
         this.#held.add(event.code);
-        // Otherwise the arrow keys would also scroll the panel.
+        // Otherwise the arrow keys and the space bar would also scroll the panel.
         event.preventDefault();
       } else if (!event.repeat) {
         if (action === "reset") actions.reset();
@@ -94,7 +97,10 @@ export class Input {
         if (action === "gearDown") actions.shift(-1);
       }
     });
-    addEventListener("keyup", (event) => this.#held.delete(event.code));
+    addEventListener("keyup", (event) => {
+      // The space bar presses the focused button when it comes up again.
+      if (this.#held.delete(event.code)) event.preventDefault();
+    });
     // Key releases aren't reported while another window has the keyboard.
     addEventListener("blur", () => this.letGo());
   }
@@ -115,7 +121,9 @@ export class Input {
       wheel
         ? pressedOnWheel(wheel, devices)
         : new Set(
-            (["reset", "gearUp", "gearDown", "view"] as const).filter(
+            (
+              ["reset", "gearUp", "gearDown", "gearbox", "view"] as const
+            ).filter(
               (action) =>
                 pad?.buttons[this.#bindings.buttonFor(action) ?? -1]?.pressed,
             ),
@@ -126,9 +134,15 @@ export class Input {
       const action = this.#bindings.actionOf(code);
       if (action) held.add(action);
     }
-    if (held.size > 0) return demandFromKeys(held);
-    if (wheel) return demandFromWheel(wheel, devices);
-    return pad ? demandFromPad(pad, this.#bindings) : demandFromKeys(held);
+    const keys = demandFromKeys(held);
+    // Not every wheel has a button to spare for the nitro. So its key goes with
+    // any pedals, while the other keys take over from them.
+    held.delete("nitro");
+    if (held.size > 0 || !(wheel || pad)) return keys;
+    const demand = wheel
+      ? demandFromWheel(wheel, devices)
+      : demandFromPad(pad as Gamepad, this.#bindings);
+    return { ...demand, nitro: demand.nitro || keys.nitro };
   }
 
   /** Acts on buttons that have gone down since the last frame. */
@@ -138,6 +152,7 @@ export class Input {
     if (isNew("reset")) this.#actions.reset();
     if (isNew("gearUp")) this.#actions.shift(1);
     if (isNew("gearDown")) this.#actions.shift(-1);
+    if (isNew("gearbox")) this.#actions.gearbox();
     if (isNew("view")) this.#actions.view();
     this.#buttonsHeld = held;
   }
