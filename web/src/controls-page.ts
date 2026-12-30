@@ -32,6 +32,8 @@ export function explainControls(
     return keyName(first ?? second);
   };
   const button = (action: Action) => buttonName(bindings.buttonFor(action));
+  // The player may already have used the usual keys of a newer action.
+  const hasKey = (action: Action) => bindings.keysFor(action).some(Boolean);
   const { isUsual } = bindings;
   const lines = {
     Drive: isUsual
@@ -39,11 +41,14 @@ export function explainControls(
       : [key("throttle"), key("brake"), key("left"), key("right")].join(", "),
     Reset: key("reset"),
     Gears: `${key("gearUp")} up, ${key("gearDown")} down`,
-    Gearbox: `${key("gearbox")} for automatic or manual`,
+    ...(hasKey("gearbox") && {
+      Gearbox: `${key("gearbox")} for automatic or manual`,
+    }),
     ...(powertrain.reverse_ratio && {
       Reverse: `Stop, then hold ${key("brake")}. In manual, ${key("gearDown")} from first`,
     }),
-    ...(nitro && { Nitro: `Hold ${key("nitro")} on the throttle` }),
+    ...(nitro &&
+      hasKey("nitro") && { Nitro: `Hold ${key("nitro")} on the throttle` }),
     Gamepad: isUsual
       ? "Left stick, triggers, Y to reset"
       : `Left stick, ${button("throttle")}, ${button("brake")}`,

@@ -414,7 +414,9 @@ export async function mountBodies(options: Options) {
         return;
       }
       meantFor = made;
-      fileAway(spec);
+      // One for another car can still be undone, which must leave that car as it
+      // was. `choose` files it once that car is really put on.
+      if (wantedBy(spec) === stock) fileAway(spec);
       remember();
     },
   };

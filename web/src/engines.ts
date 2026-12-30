@@ -141,9 +141,6 @@ export const ENGINES: Engine[] = [
   },
 ];
 
-/** The one in cars/kart-cv.json. */
-export const USUAL_KART_ENGINE = "kart-twin-250";
-
 export const KART_ENGINES: Engine[] = [
   {
     id: "kart-single-60",
@@ -204,7 +201,7 @@ export const KART_ENGINES: Engine[] = [
     final_drive: 4.15,
   },
   {
-    id: USUAL_KART_ENGINE,
+    id: "kart-twin-250",
     name: "250 cc twin",
     size: 250,
     cylinders: 2,
@@ -323,9 +320,6 @@ export const MOTORS: Motor[] = [
   },
 ];
 
-/** The one in cars/kart-ev.json. */
-export const USUAL_KART_MOTOR = "kart-motor-10";
-
 export const KART_MOTORS: Motor[] = [
   {
     id: "kart-motors-5",
@@ -343,7 +337,7 @@ export const KART_MOTORS: Motor[] = [
     gear_ratio: 6.1,
   },
   {
-    id: USUAL_KART_MOTOR,
+    id: "kart-motor-10",
     name: "10 kW motor",
     mass: 34,
     character: "Cooled by two fans. Sharp out of corners, up to 100 km/h.",

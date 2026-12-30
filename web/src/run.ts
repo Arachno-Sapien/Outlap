@@ -267,7 +267,7 @@ export class Run {
         lane !== undefined && distanceTo(lane.line, point) <= lane.halfWidth
       );
     };
-    // A car moves less than 20 cm in a step, so look close by first.
+    // Even the fastest car moves less than 40 cm in a step, so look close by first.
     for (let i = 0; i <= 12; i++) {
       for (const index of [this.#lane + i, this.#lane - i]) {
         if (!isOn(index)) continue;

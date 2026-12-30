@@ -185,8 +185,9 @@ try {
   };
   /** Makes the page and the sound fit the car. */
   const suit = (spec: CarSpec) => {
-    const gears = spec.powertrain.gear_ratios?.length ?? 1;
-    document.body.classList.toggle("has-gears", gears > 1);
+    const { gear_ratios = [1], reverse_ratio } = spec.powertrain;
+    const hasGears = gear_ratios.length > 1 || reverse_ratio !== undefined;
+    document.body.classList.toggle("has-gears", hasGears);
     document.body.classList.toggle("has-nitro", spec.nitro !== undefined);
     explain();
     sound.tune({

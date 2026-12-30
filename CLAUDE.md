@@ -1,6 +1,6 @@
 # Outlap
 
-A browser racing game where you upload the 3D model of your own Formula Student car or go-kart, set its specs, and drive it. The specs change how the car handles. Cars are shared with a link.
+A browser racing game where you upload the 3D model of your own Formula Student car, go-kart or road car, set its specs, and drive it. The specs change how the car handles. Cars are shared with a link.
 
 Read `PLAN.md` before starting any task. It holds the scope, the decisions already made, and what "done" means for each phase.
 

@@ -57,7 +57,7 @@ The car changes gear by itself to begin with. Changing gear by hand switches to 
 
 **Change them:** press "Change controls" under Controls in a race. Every key and gamepad button can be moved, and on a touch screen you can swap the sides or make the buttons bigger. What you choose stays in your browser.
 
-On a touch screen the buttons come up by themselves, and "Buttons" at the top turns them off for a gamepad. A thumb can slide from one to the next, and from the throttle up to G+ to change gear without letting go. Tap anywhere else to bring the menus back.
+On a touch screen the buttons come up by themselves, and "Buttons" at the top turns them off for a gamepad. A thumb can slide from one to the next, and in manual from the throttle up to G+, to change gear without letting go. Tap anywhere else to bring the menus back.
 
 Holding a steering key turns the front wheels to the angle where they grip best. Letting go points them the way the car is moving, which helps to catch a slide. Sticks work the same way.
 
