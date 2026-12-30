@@ -32,6 +32,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { BrakeLights } from "./brake-lights.ts";
 import {
   boxCar,
   type CarParts,
@@ -44,6 +45,7 @@ import { finish } from "./finish.ts";
 import { exhaustsOf, Flames } from "./flames.ts";
 import { Lens, timeWork } from "./lens.ts";
 import { type Look, PAINT } from "./look.ts";
+import { Mirrors } from "./mirrors.ts";
 import { FAR, GRASS } from "./plants.ts";
 import { boxOf, crossing } from "./run.ts";
 import { makeBarriers, makeCircuit, makeHills, makeLot } from "./scenery.ts";
@@ -66,6 +68,11 @@ const SEAT_VIEW = {
 } as const;
 /** Nothing closer to the camera than this is drawn, m. */
 const NEAR = 0.3;
+/**
+ * On the Car page the camera stands this much further back where it can, and zooms
+ * in. That is how cars are photographed: a short lens makes the near end too big.
+ */
+const LONG_LENS = 2.4;
 const CHALK = 0xf3f1ea;
 const MARKING = 0xffd02b;
 const RUBBER = 0x17191c;
@@ -109,6 +116,8 @@ export interface Pose {
   onGrass: number;
   /** Whether nitro is burning. */
   isBoosting: boolean;
+  /** Whether the brake lights are on. */
+  isBraking: boolean;
 }
 
 /** A car that isn't finished yet. */
@@ -181,6 +190,9 @@ export class TrackScene {
   #glance = 0;
   readonly #smoke = new Smoke();
   #flames = new Flames([]);
+  #brakeLights = new BrakeLights(new Group());
+  /** What can be seen in the door mirrors, while somebody can look into them. */
+  #mirrors: Mirrors | undefined;
   /** Follows `isBoosting` from 0 to 1, for the camera. */
   #boost = 0;
   /** Seconds of driving so far, which the shaking of the camera goes by. */
@@ -426,6 +438,7 @@ export class TrackScene {
     if (this.#spareWheel) this.#face.attachTo(this.#parts.steeringWheel);
     this.#parts.car.add(makeShadow(spec));
     this.#flames = new Flames(exhaustsOf(this.#parts.body));
+    this.#brakeLights = new BrakeLights(this.#parts.body);
     const { front, back, side } = boxOf(spec);
     // Wings and mirrors reach a little further than what hits a cone.
     this.#room.low.set(-back - 0.45, -side - 0.25, 0.07);
@@ -454,6 +467,8 @@ export class TrackScene {
     // What was in the air when the player left the race would hang there.
     this.#smoke.points.visible = false;
     this.#flames.burn(false, 0);
+    this.#brakeLights.show(false);
+    this.#mirrors?.rest();
     const { car, body, wheels } = this.#parts;
     car.position.set(0, 0, 0);
     car.rotation.z = 0;
@@ -470,20 +485,20 @@ export class TrackScene {
     this.#camera.near = NEAR;
     const wanted = 5.2 * this.#size * Math.max(1, 1.25 / this.#camera.aspect);
     // Where a barrier is in the way, it stays closer and sees wider instead.
-    const distance = Math.min(wanted, this.#roomTowards(turn));
+    const distance = Math.min(LONG_LENS * wanted, this.#roomTowards(turn));
     const height = Math.tan(MathUtils.degToRad(FIELD_OF_VIEW / 2)) * wanted;
     this.#camera.fov = MathUtils.radToDeg(2 * Math.atan(height / distance));
     this.#camera.position.set(
       distance * Math.cos(turn),
       distance * Math.sin(turn),
-      1.55 * this.#size,
+      (1.1 * this.#size * distance) / wanted,
     );
     this.#camera.lookAt(0, 0, 0.45 * this.#size);
     this.#aside = aside;
     this.#stepAside();
     // Turning round the car isn't speed, so it doesn't blur.
     this.#lens?.cut();
-    this.#show(seconds);
+    this.#show(seconds, distance);
     this.#camera.fov = FIELD_OF_VIEW;
     this.#camera.clearViewOffset();
   }
@@ -543,6 +558,8 @@ export class TrackScene {
     else this.#shake(pose, seconds);
     this.#raise(pose, seconds);
     this.#flames.burn(pose.isBoosting, this.#still.matches ? 0 : seconds);
+    this.#brakeLights.show(pose.isBraking);
+    this.#lookBehind();
     this.#show(seconds);
   }
 
@@ -583,7 +600,19 @@ export class TrackScene {
     this.#smoke.move(seconds, this.#renderer.domElement.height);
   }
 
-  #show(seconds: number) {
+  /** Draws the road behind for the mirrors, which only the driver looks into. */
+  #lookBehind() {
+    if (this.view !== "driver" || this.#graphics === "light") {
+      this.#mirrors?.rest();
+      return;
+    }
+    if (!this.#parts.body.getObjectByName("Body_mirror")) return;
+    this.#mirrors ??= new Mirrors();
+    this.#mirrors.draw(this.#renderer, this.#scene, this.#parts.car);
+  }
+
+  /** `focus` is how far away the picture is sharp, m. All of it is without one. */
+  #show(seconds: number, focus = 0) {
     const [scene, camera] = [this.#scene, this.#camera];
     if (this.#graphics !== "full" || !this.#lens) {
       this.#renderer.render(scene, camera);
@@ -591,7 +620,7 @@ export class TrackScene {
     }
     const { car } = this.#parts;
     car.updateMatrixWorld();
-    this.#lens.draw(scene, camera, car.matrixWorld, this.#room, seconds);
+    this.#lens.draw(scene, camera, car.matrixWorld, this.#room, seconds, focus);
   }
 
   /** Looks out from the driver's seat, leaning with the car. */

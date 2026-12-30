@@ -230,7 +230,7 @@ function fit(
     row(
       "Kind",
       kind,
-      "A kart has a solid rear axle and no springs. A road car is softer, and comes with reverse and nitro.",
+      "A kart has a solid rear axle and no springs. A road car is softer, and comes with reverse and NOS.",
     ),
     row(
       "Wheelbase in metres",

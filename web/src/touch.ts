@@ -82,7 +82,7 @@ export function mountTouch(
     drive("brake", "down", "Brake"),
     drive("left", "left", "Steer left"),
     drive("right", "right", "Steer right"),
-    drive("nitro", "tap nitro", "Nitro", "Nitro"),
+    drive("nitro", "tap nitro", "NOS", "NOS"),
   ] as const;
   const [up, down, left, right, nitro] = keys;
   root.append(

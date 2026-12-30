@@ -797,7 +797,9 @@ for (const side of [1, -1]) {
   damper([REAR + 0.1, side * 0.15, 0.515], [REAR + 0.36, side * 0.105, 0.63]);
 }
 // Rain light.
-body.add("crimson", box([0.012, 0.09, 0.03], [-1.0, 0, 0.3]));
+// The rules ask for a red brake light in the middle of the back.
+body.add("trim", box([0.016, 0.15, 0.056], [-0.988, 0, 0.3]));
+body.add("tail", box([0.008, 0.134, 0.04], [-0.998, 0, 0.3]));
 
 // -------------------------------------------------------------------- wheels
 

@@ -48,7 +48,7 @@ export function explainControls(
       Reverse: `Stop, then hold ${key("brake")}. In manual, ${key("gearDown")} from first`,
     }),
     ...(nitro &&
-      hasKey("nitro") && { Nitro: `Hold ${key("nitro")} on the throttle` }),
+      hasKey("nitro") && { NOS: `Hold ${key("nitro")} on the throttle` }),
     Gamepad: isUsual
       ? "Left stick, triggers, Y to reset"
       : `Left stick, ${button("throttle")}, ${button("brake")}`,

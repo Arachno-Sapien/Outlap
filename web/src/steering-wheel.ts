@@ -258,7 +258,7 @@ function drawScreen(context: CanvasRenderingContext2D, now: Readout) {
   box(252 - 238 * now.brake, top, 238 * now.brake, height, "#ff4b33");
   box(260, top, 238 * now.throttle, height, "#25e06c");
   if (now.nitro !== undefined) {
-    write("NITRO", 14, 312, 24, "#8fbcff", "left");
+    write("NOS", 14, 312, 24, "#8fbcff", "left");
     box(100, 294, 398, 18, "#20262c");
     box(100, 294, 398 * now.nitro, 18, "#8fbcff");
   }

@@ -55,6 +55,20 @@ export const MATERIALS = {
   gunmetal: material(0x3a3e44, 0.38, 0.8),
   suit: material(0x2b2f35, 0.94),
   visor: material(0x08090b, 0.08, 0.5),
+  /** Tinted windows that can be looked through. */
+  glass: Object.assign(material(0x0b0f10, 0.06), {
+    transparent: true,
+    opacity: 0.6,
+  }),
+  /** The clear cover of a lamp, with whatever is behind it still to be seen. */
+  lens: Object.assign(material(0xe8eef0, 0.08), {
+    transparent: true,
+    opacity: 0.22,
+  }),
+  /** The glass of a door mirror. The game shows the road behind in it. */
+  mirror: material(0xd5dadd, 0.05, 1),
+  /** Rubber seals, grilles and plain black plastic. */
+  trim: material(0x0e0f11, 0.72),
   light: glowing(0xfdf6e3),
   tail: glowing(0xff2a1c),
   /** Buttons and dials, whose shapes bring a colour of their own. */

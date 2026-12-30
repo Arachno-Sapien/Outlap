@@ -9,7 +9,7 @@ export const ACTIONS = {
   gearUp: "Gear up",
   gearDown: "Gear down",
   gearbox: "Automatic or manual gears",
-  nitro: "Nitro",
+  nitro: "NOS",
   reset: "Start again",
   view: "Driver's view",
   menus: "Hide the menus",

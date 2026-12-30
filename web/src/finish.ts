@@ -2,6 +2,7 @@
 // tyres and cloth. The model only says which colour goes where. The patterns are
 // worked out from the place on the car, so the file needs no pictures.
 import {
+  type BufferGeometry,
   CanvasTexture,
   type Material,
   Mesh,
@@ -12,7 +13,9 @@ import {
   RepeatWrapping,
   type Texture,
   Vector3,
+  Vector4,
 } from "three";
+import { behind } from "./mirrors.ts";
 import { blots, canvas } from "./surfaces.ts";
 
 const TOOLS = `
@@ -36,11 +39,15 @@ const TOOLS = `
     float here = blot(place);
     return vec2(here - blot(place + vec2(0.006, 0.0)), here - blot(place + vec2(0.0, 0.006))) / 0.006;
   }
-  float worn = 0.0;`;
+  float worn = 0.0;
+  // How much of the lacquer is under dust, and how uneven it dried.
+  float matt = 0.0;
+  vec3 peel = vec3(0.0);`;
 
 /**
  * Adds a pattern to a material. `code` can change `diffuseColor`, `worn` for how
- * rough it is, and `tilt` for which way the surface leans.
+ * rough it is, and `tilt` for which way the surface leans. `matt` and `peel` do the
+ * same for the lacquer on top.
  */
 function patterned<M extends MeshStandardMaterial>(
   material: M,
@@ -74,6 +81,14 @@ function patterned<M extends MeshStandardMaterial>(
       .replace(
         "#include <normal_fragment_maps>",
         "#include <normal_fragment_maps>\nnormal = normalize(normal + vTurn * tilt);",
+      )
+      .replace(
+        "#include <clearcoat_normal_fragment_maps>",
+        "#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize(clearcoatNormal + vTurn * peel);\n#endif",
+      )
+      .replace(
+        "#include <lights_physical_fragment>",
+        "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - matt;\n#endif",
       );
   };
   material.customProgramCacheKey = () => `${declared}${code}${isGlove}`;
@@ -129,11 +144,54 @@ const BRUSHED = `
   diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.86, 0.66), 0.6 * smoothstep(0.5, 0.8, heat));
   worn = 0.3 * scratched - 0.1;`;
 
-/** Fine flakes in the paint, and dust in the lacquer. */
+/**
+ * What a car has picked up on the road. It lies thickest near the ground, where the
+ * wheels throw it, and dulls the lacquer. Height is y in the model's own axes.
+ */
+const DUST = `
+  float low = 1.0 - smoothstep(0.1, 0.62, vPlace.y + 0.3 * blot(place / 0.8) - 0.12);
+  float dust = low * (0.25 + 0.75 * blot(vec2(place.x / 0.5, place.y / 0.16)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.145, 0.115), 0.42 * dust);
+  worn += 0.4 * dust;
+  matt = 0.85 * dust;`;
+
+/** Flakes of metal in the paint, under lacquer that never dries quite flat. */
 const LACQUER = `
   vec2 place = sheetAt(vPlace);
-  diffuseColor.rgb *= 0.94 + 0.12 * blot(place / 0.06);
-  worn = 0.12 * blot(place / 0.9);`;
+  diffuseColor.rgb *= 0.95 + 0.1 * blot(place / 0.06);
+  worn = 0.1 * blot(place / 0.9);
+  #ifndef PLAIN
+    vec2 grain = place / 0.0014;
+    float near = 1.0 - smoothstep(0.4, 1.2, max(fwidth(grain.x), fwidth(grain.y)));
+    vec2 cell = floor(grain);
+    vec2 flake = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5) - 0.5;
+    tilt = near * 0.22 * fromSheet(flake);
+    peel = 0.004 * fromSheet(bumpy(place, 0.055));
+  #endif
+  ${DUST}`;
+
+/** Paint without metal in it, for stripes and small parts. */
+const SOLID = `
+  vec2 place = sheetAt(vPlace);
+  worn = 0.08 * blot(place / 0.9);
+  ${DUST}`;
+
+/** Glass lets less through the more it is seen from the side. */
+const WINDOW = `
+  float edge = 1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal)));
+  diffuseColor.a = mix(opacity, 0.96, pow(edge, 4.0));`;
+
+/**
+ * The road behind, if somebody has drawn it. Across the mirrors is x, with the left
+ * one above 0, and `pane` is the inner and outer edge, the bottom and the top.
+ */
+const BEHIND = `
+  if (isLive > 0.5) {
+    float out01 = (abs(vPlace.x) - pane.x) / (pane.y - pane.x);
+    vec2 at = vec2(0.5 + 0.5 * sign(vPlace.x) * out01, (vPlace.y - pane.z) / (pane.w - pane.z));
+    totalEmissiveRadiance = 0.82 * texture2D(picture, clamp(at, 0.0, 1.0)).rgb;
+    diffuseColor.rgb = vec3(0.0);
+  }`;
 
 const TYRE = `
   // Across the tyre is x. The rest is how far out and how far round.
@@ -182,6 +240,20 @@ function words(): Texture {
   return wordsBefore;
 }
 
+/** The edges of the left mirror: inner, outer, bottom and top. */
+function paneOf(shape: BufferGeometry): Vector4 {
+  const pane = new Vector4(Infinity, -Infinity, Infinity, -Infinity);
+  const at = shape.getAttribute("position");
+  for (let i = 0; i < at.count; i++) {
+    const [out, up] = [Math.abs(at.getX(i)), at.getY(i)];
+    pane.x = Math.min(pane.x, out);
+    pane.y = Math.max(pane.y, out);
+    pane.z = Math.min(pane.z, up);
+    pane.w = Math.max(pane.w, up);
+  }
+  return pane;
+}
+
 /** A coat of lacquer over whatever is underneath. */
 const coated = (from: MeshStandardMaterial, roughness: number) =>
   new MeshPhysicalMaterial({
@@ -196,10 +268,29 @@ const FINISHES: Record<
   string,
   (from: MeshStandardMaterial, mesh: Mesh) => MeshStandardMaterial
 > = {
-  crimson: (from) => patterned(coated(from, 0.42), LACQUER),
-  chalk: (from) => coated(from, 0.45),
-  marking: (from) => coated(from, 0.45),
+  crimson: (from) => {
+    const paint = patterned(coated(from, 0.46), LACQUER);
+    paint.metalness = 0.32;
+    return paint;
+  },
+  chalk: (from) => patterned(coated(from, 0.5), SOLID),
+  marking: (from) => patterned(coated(from, 0.5), SOLID),
   visor: (from) => coated(from, 0.2),
+  glass: (from) => patterned(from.clone(), WINDOW),
+  lens: (from) => patterned(from.clone(), WINDOW),
+  mirror: (from, { geometry }) =>
+    patterned(
+      from.clone(),
+      BEHIND,
+      { ...behind, pane: { value: paneOf(geometry) } },
+      "uniform sampler2D picture;\nuniform float isLive;\nuniform vec4 pane;",
+    ),
+  tail: (from) => {
+    // Red plastic over the lamp, which can be seen while it is off too.
+    const lamp = coated(from, 0.3);
+    lamp.color.setRGB(0.2, 0.008, 0.007);
+    return lamp;
+  },
   carbon: (from) => {
     const woven = patterned(coated(from, 0.5), WEAVE);
     [woven.clearcoat, woven.clearcoatRoughness] = [0.35, 0.16];

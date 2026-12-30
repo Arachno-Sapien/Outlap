@@ -85,7 +85,7 @@ const FINISH = `
   uniform vec2 size;
   uniform mat4 toWorld, toCar, before;
   uniform vec3 carLow, carHigh;
-  uniform float blur, time;
+  uniform float blur, time, focus;
   ${PLACE}
   bool isCar(vec4 world) {
     vec3 at = (toCar * world).xyz;
@@ -114,6 +114,22 @@ const FINISH = `
       float count = 1.0, jitter = hash(gl_FragCoord.xy) - 0.5;
       for (int i = 0; i < 8; i++) {
         vec2 at = vUv + way * ((float(i) + 0.5 + jitter) / 8.0 - 0.5);
+        if (at != clamp(at, 0.0, 1.0) || isCar(toWorld * vec4(placeOf(at), 1.0))) continue;
+        light += seen(at);
+        count += 1.0;
+      }
+      light /= count;
+    }
+    // Only one distance is sharp with a wide open lens. The car all is, or its far
+    // end would look like a toy's.
+    if (focus > 0.0 && !isCar(world)) {
+      float away = max(-placeOf(vUv).z, 0.1);
+      float wide = min(0.011 * abs(1.0 - focus / away), 0.012);
+      float count = 1.0, start = hash(gl_FragCoord.xy) * 6.2832;
+      for (int i = 0; i < 28; i++) {
+        float angle = start + float(i) * 2.39996, far = sqrt((float(i) + 0.5) / 28.0);
+        vec2 at = vUv + wide * far * vec2(cos(angle), sin(angle) * size.x / size.y);
+        // The sharp car mustn't leak into what is behind it.
         if (at != clamp(at, 0.0, 1.0) || isCar(toWorld * vec4(placeOf(at), 1.0))) continue;
         light += seen(at);
         count += 1.0;
@@ -190,7 +206,8 @@ export class Lens {
 
   /**
    * Draws the scene. `car` is where the car is and `box` the corners of the space
-   * it takes up, which stays sharp.
+   * it takes up, which stays sharp. `focus` is how far away the rest is sharp, m,
+   * or 0 for all of it.
    */
   draw(
     scene: Scene,
@@ -198,6 +215,7 @@ export class Lens {
     car: Matrix4,
     box: { low: Vector3; high: Vector3 },
     seconds: number,
+    focus = 0,
   ) {
     const renderer = this.#renderer;
     const size = renderer.getDrawingBufferSize(new Vector2());
@@ -227,6 +245,7 @@ export class Lens {
       carHigh: box.high,
       blur: this.#isFirst || seconds <= 0 ? 0 : Math.min(SHUTTER / seconds, 1),
       time: Math.random() * 100,
+      focus,
     });
     this.#before.multiplyMatrices(
       camera.projectionMatrix,

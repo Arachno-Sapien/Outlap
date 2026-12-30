@@ -141,6 +141,16 @@ export function fitModel(
     const axle = new Group();
     axle.add(spin);
     steer.add(axle);
+    // A brake caliper steers with its wheel, but doesn't turn round with it.
+    const caliper = copy.getObjectByName(
+      wheel.name.replace("Wheel", "Caliper"),
+    );
+    if (caliper) {
+      caliper.removeFromParent();
+      caliper.position.set(0, 0, 0);
+      caliper.scale.copy(wheel.scale);
+      steer.add(turned(caliper));
+    }
     car.add(steer);
     return { steer, spin: axle };
   });

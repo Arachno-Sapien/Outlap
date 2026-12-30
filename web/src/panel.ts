@@ -16,7 +16,7 @@ export class Dash {
   readonly #mode = make("abbr", { className: "mode", role: "img" });
   readonly #nitro = make("span", {
     role: "meter",
-    ariaLabel: "Nitro left",
+    ariaLabel: "NOS left",
     ariaValueMin: "0",
     ariaValueMax: "100",
   });
@@ -42,7 +42,7 @@ export class Dash {
           this.#bars.steer,
         ),
       ),
-      make("p", { className: "bottle" }, "nitro", this.#nitro),
+      make("p", { className: "bottle" }, "NOS", this.#nitro),
     );
   }
 

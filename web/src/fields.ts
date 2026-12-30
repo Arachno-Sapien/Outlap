@@ -97,7 +97,7 @@ const optional = (field: Field, blank: string): Field => ({
 const nitro: Field = {
   ...choice(
     "nitro",
-    "Nitro",
+    "NOS",
     "A bottle that gives more power while you hold its button.",
     [
       ["", "None"],
@@ -305,10 +305,10 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
         "Drive that can move to the slower rear wheel. 0 is open.",
       ),
       nitro,
-      share("nitro.boost", "Nitro boost", "Extra torque while it flows."),
+      share("nitro.boost", "NOS boost", "Extra torque while it flows."),
       number(
         "nitro.duration",
-        "Nitro duration",
+        "NOS duration",
         "s",
         0.5,
         "How long a full bottle lasts. It fills up again by itself.",

@@ -4,19 +4,24 @@
 // make-perigee.ts. All three are original designs, with 0, 0, 0 on the ground
 // halfway between the axles.
 import {
+  CircleGeometry,
   CylinderGeometry,
+  ExtrudeGeometry,
   Group,
   LatheGeometry,
   Matrix4,
+  Shape,
   Vector2,
   Vector3,
 } from "three";
 import {
   addDriver,
+  facing,
   Part,
   type Point2,
   type Point3,
   place,
+  sheet,
   TO_GLTF,
   v,
   writeCar,
@@ -28,6 +33,9 @@ interface Measured {
   chassis: { wheelbase: number; track_front: number; track_rear: number };
   tyres: { radius: number; width: number };
 }
+
+/** The brake disc, as shares of the rim: its edges, and how far out it sits. */
+const DISC = { outer: 0.82, inner: 0.4, at: 0.1 };
 
 /** A shape turned on a lathe round the axle, from pairs of radius and y. */
 export const turned = (profile: Point2[], segments = 48) =>
@@ -67,7 +75,7 @@ export function makeWheel(
     "rubber",
     turned(
       [...side.map(([r, y]) => [r, -y] as Point2), ...side.toReversed()],
-      56,
+      48,
     ),
   );
   wheel.add(
@@ -87,16 +95,96 @@ export function makeWheel(
       0,
     ),
   );
+  // The disc is a ring on a hat, with grooves that show how fast it turns. Its
+  // back is left out, because the barrel hides it.
+  const [disc, inner, at] = [
+    rim * DISC.outer,
+    rim * DISC.inner,
+    half * DISC.at,
+  ];
   wheel.add(
     "metal",
-    new CylinderGeometry(rim * 0.8, rim * 0.8, 0.026, 40).translate(
-      0,
-      -half * 0.2,
-      0,
+    turned(
+      [
+        [disc, at - 0.014],
+        [disc, at + 0.014],
+        [inner, at + 0.014],
+      ],
+      40,
     ),
   );
+  wheel.add(
+    "gunmetal",
+    turned(
+      [
+        [inner, at + 0.012],
+        [inner - 0.006, at + 0.036],
+        [0.001, at + 0.037],
+      ],
+      24,
+    ),
+  );
+  for (let i = 0; i < 10; i++) {
+    const [from, to] = [(i / 10) * 2 * Math.PI, (i / 10) * 2 * Math.PI + 0.3];
+    const on = (r: number, angle: number) =>
+      new Vector3(r * Math.cos(angle), at + 0.0148, r * Math.sin(angle));
+    const [low, high] = [inner * 1.08, disc * 0.97];
+    wheel.add(
+      "trim",
+      facing(
+        sheet([
+          [on(low, from), on(high, to)],
+          [on(low, from + 0.014), on(high, to + 0.009)],
+        ]),
+        new Vector3(0, 1, 0),
+      ),
+    );
+  }
   addSpokes(wheel, { radius: rim - 0.012, face: half - 0.03 });
   return wheel;
+}
+
+/**
+ * What squeezes the disc of a left or a right wheel, behind the axle at the front and
+ * ahead of it at the back, as racing cars have them. `spot` is the angle of its
+ * middle, 0 for straight ahead and rising towards the top.
+ */
+function makeCaliper({ radius, width }: Measured["tyres"], spot: number): Part {
+  const rim = radius * 0.735;
+  const at = (width / 2) * DISC.at;
+  const [low, high] = [rim * 0.52, rim * DISC.outer + 0.014];
+  const HALF = 0.52;
+  const shape = new Shape();
+  shape.absarc(0, 0, high, spot - HALF, spot + HALF, false);
+  shape.absarc(0, 0, low, spot + HALF * 0.92, spot - HALF * 0.92, true);
+  shape.closePath();
+  const body = new ExtrudeGeometry(shape, {
+    depth: 0.074,
+    bevelSize: 0.006,
+    bevelThickness: 0.006,
+    bevelSegments: 1,
+    curveSegments: 8,
+  });
+  // From a drawing seen from the left to standing on the axle, which is y.
+  body
+    .translate(0, 0, -0.037)
+    .rotateX(Math.PI / 2)
+    .translate(0, at, 0);
+  const caliper = new Part().add("marking", body);
+  for (const off of [-0.24, 0.24]) {
+    const r = (low + high) / 2;
+    caliper.add(
+      "gunmetal",
+      new CircleGeometry(0.017, 12)
+        .rotateX(-Math.PI / 2)
+        .translate(
+          r * Math.cos(spot + off),
+          at + 0.0445,
+          -r * Math.sin(spot + off),
+        ),
+    );
+  }
+  return caliper;
 }
 
 interface Seated {
@@ -142,6 +230,11 @@ export async function finishCar(
     const matrix = TO_GLTF.clone().multiply(turn);
     const wheel = makeOwnWheel().build(`Wheel_${corner}`, matrix);
     car.add(place(wheel, [x, y, tyres.radius]));
+    // Turned round with its wheel, so on the right the angle is mirrored.
+    const behindAxle = x > 0 ? Math.PI : 0;
+    const spot = y > 0 ? behindAxle : Math.PI - behindAxle;
+    const caliper = makeCaliper(tyres, spot).build(`Caliper_${corner}`, matrix);
+    car.add(place(caliper, [x, y, tyres.radius]));
   }
   for (const [index, { at, out }] of pipes.entries()) {
     const end = place(new Group(), at);

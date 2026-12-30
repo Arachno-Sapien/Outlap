@@ -40,7 +40,7 @@ const STEPS: Step[] = [
   },
   {
     action: "nitro",
-    text: "Press the button for nitro, which only some road cars have.",
+    text: "Press the button for NOS, which only some road cars have.",
     isOptional: true,
   },
   {

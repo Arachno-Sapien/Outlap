@@ -307,6 +307,7 @@ export class Game {
       ),
       onGrass: this.#run.wheelsOnGrass,
       isBoosting: isBoosting(this.#spec, b.controls, b.state),
+      isBraking: b.controls.brake > 0.02,
     };
   }
 }

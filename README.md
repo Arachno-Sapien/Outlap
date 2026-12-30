@@ -45,7 +45,7 @@ Open http://localhost:5173. The first start takes longer because it compiles the
 | Gear up, gear down | E, Q | Right bumper, left bumper | G+, G− |
 | Automatic or manual gears | G | B | "Automatic gears" under Controls |
 | Reverse, road cars only | Stop, then keep holding the brake | The same | The same |
-| Nitro, road cars only | Hold Space or N | Hold A | Hold Nitro |
+| NOS, road cars only | Hold Space or N | Hold A | Hold NOS |
 | Reset the car | R | Y (the top button) | R |
 | Driver's view | C | X | "Driver's view" at the top |
 | Hide the menus | H | | "Hide all" at the top |
@@ -122,9 +122,9 @@ A kart isn't a small car. It has no differential, so both rear wheels turn toget
 | **Bulwark GT** | A coupe built to race, with a V8 in front | 400 kW | 1250 kg | 3.2 s | 305 km/h |
 | **Perigee** | A very low supercar with a V10 in the middle | 478 kW | 1380 kg | 3.0 s | 316 km/h |
 
-The times are for a perfect launch without nitro. All three are our own designs, with made-up names, and come fully tuned. They are built by [make-tarn.ts](web/tools/make-tarn.ts), [make-bulwark.ts](web/tools/make-bulwark.ts) and [make-perigee.ts](web/tools/make-perigee.ts). After changing one, run `npm run road-cars` from `web`.
+The times are for a perfect launch without NOS. All three are our own designs, with made-up names, and come fully tuned. They are built by [make-tarn.ts](web/tools/make-tarn.ts), [make-bulwark.ts](web/tools/make-bulwark.ts) and [make-perigee.ts](web/tools/make-perigee.ts). After changing one, run `npm run road-cars` from `web`.
 
-A bottle of nitro lasts five seconds and gives the engine 30 to 40% more torque. It fills up again by itself in 25 seconds, once the button is let go. A real one has to be changed, but that would be less fun. The cars suit Kari best, because the cone tracks and kart tracks are narrow.
+A bottle of NOS (nitrous oxide) lasts five seconds and gives the engine 30 to 40% more torque. It fills up again by itself in 25 seconds, once the button is let go. A real one has to be changed, but that would be less fun. The cars suit Kari best, because the cone tracks and kart tracks are narrow.
 
 ## Bring your own car
 
