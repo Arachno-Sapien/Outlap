@@ -33,7 +33,8 @@ export class Mirrors {
     MathUtils.radToDeg(2 * Math.atan((Math.tan(HALF) * SIZE.high) / SIZE.wide)),
     SIZE.wide / SIZE.high,
     0.3,
-    900,
+    // The sky is a ball with a radius of 1000 m.
+    1200,
   );
   #isTurn = false;
 
