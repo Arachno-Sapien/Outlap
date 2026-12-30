@@ -50,7 +50,12 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Cone files are the CSV that FSDS and EUFS share | It is the closest thing to a standard. The file has no route in it, so the game follows the gaps between blue cones on the left and yellow on the right. |
 | The game's own car is an original design, built by a script | There was no CAD file to use, and a real team's car would bring its sponsors' logos with it. A script can be read and changed like the rest of the code. It writes a GLB, so the game loads it the way it will load a player's. |
 | A model is stretched to fit the spec | The physics decides where the wheels are, so they go there and the body is fitted in between. A box car takes over if a model can't be loaded. |
-| No reverse gear, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. |
+| No reverse gear for formula cars and karts, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. Road cars have one, because their spec has a ratio for it. |
+| Road cars are original designs | Asked for in December 2026, after the cars in a well-known racing game. Its models belong to its makers and the real cars' names and shapes to theirs, so ours only share the kinds of car: a light roadster, a race-bred V8 coupe and a mid-engined V10. |
+| Road cars come fully tuned, at one level | Levels of upgrades would be a game of their own. The settings page can still change every value. |
+| Links and saved set-ups say which of our cars they are for | Class and motor or engine were enough for three cars. They can't tell three road cars apart, and every measurement can be changed. |
+| The nitro bottle fills up again by itself | A real one has to be changed. It takes 25 s, and only once the button is let go. This is the one thing in the physics that is there for the fun of it. |
+| The automatic gearbox sits before `step()`, like the steering help | It only picks which gear to ask for, so the physics and replays don't need to know about it. |
 
 ## The contract
 
@@ -58,7 +63,7 @@ Agreed in December 2026. Change either only after asking.
 
 **`CarSpec`**: versioned JSON (`"version": 1`), SI units.
 
-- identity: name, class (`formula` or `kart`)
+- identity: name, class (`formula`, `kart` or `road`)
 - chassis: total mass including driver, wheelbase, front and rear track width, centre of gravity height, front weight fraction, yaw inertia (estimated if not given), front share of roll stiffness
 - tyres: compound, radius, width, peak friction at 750 N, load sensitivity (share of grip lost for each extra 750 N). Compound and width are labels for now: the physics doesn't read them.
 - aero: drag area, downforce area, front downforce fraction
@@ -66,10 +71,13 @@ Agreed in December 2026. Change either only after asking.
 - steering: maximum angle
 - differential: lock (share of drive torque that can move to the slower rear wheel, 0 is open)
 - powertrain, one of:
-  - `cv`: engine torque curve, gear ratios, final drive, efficiency
+  - `cv`: engine torque curve, gear ratios, final drive, efficiency, and a reverse ratio if it can reverse
   - `ev`: motor torque curve, battery power limit, gear ratio, efficiency
+- nitro, only for cars that have it: extra torque as a share of the engine's own, and how long a bottle lasts
 
-**`car.step(state, inputs, dt) -> state`**: `Car::new(spec)` checks the spec first. Inputs are throttle and brake (0 to 1), steer (-1 to 1, positive is left) and the gear wanted. Fixed timestep of 1/240 s, with rendering interpolated between steps.
+The `road` class, the reverse ratio and nitro were added in December 2026, when road cars were asked for. Files and links from before mean the same as they did.
+
+**`car.step(state, inputs, dt) -> state`**: `Car::new(spec)` checks the spec first. Inputs are throttle and brake (0 to 1), steer (-1 to 1, positive is left), the gear wanted (-1 is reverse) and whether the nitro button is held. Fixed timestep of 1/240 s, with rendering interpolated between steps.
 
 ## Physics targets
 
@@ -186,6 +194,20 @@ Asked for in December 2026, because the game looked like a toy. Kari's start str
 - [x] Reviewed as a whole. It found a car file that could crash the game, graphics memory that wasn't given back, and the builder's folder names in the compiled physics. All fixed
 
 Done when every track and car looks as finished as Kari's start straight, and a weak laptop still holds 60 frames a second on light.
+
+### Phase 7: road cars
+
+Asked for in December 2026.
+
+- [x] A third class in the physics, with a reverse gear and nitro
+- [x] Three original cars: the Tarn, the Bulwark GT and the Perigee, inside and out
+- [x] Four engines to choose from, with sounds of their own for a turbocharged four, a V8 and a V10. Measured for loudness and clipping, but still to be judged by ear
+- [x] An automatic gearbox for every car with gears, and manual with one key
+- [x] Reverse and nitro on keys, gamepad, touch and steering wheel. Only tried with a simulated gamepad and fingers so far
+- [x] Set up so that a held steering key never spins them, braking or not
+- [ ] Driven by hand and judged
+
+Done when each of the three is fun in its own way on Kari.
 
 ### Later
 

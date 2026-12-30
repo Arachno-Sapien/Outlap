@@ -61,4 +61,5 @@ From `web/`:
 - Lint: `npm run lint`. `npm run format` fixes what it can.
 - Test: `npm test`. Build first, because the tests load the built WASM.
 - Rebuild the car model: `npm run car`, after changing `tools/make-car.ts`.
-- Rebuild the kart models: `npm run karts`, after changing `tools/make-karts.ts`. Both use `tools/build.ts`, so rebuild both after changing that.
+- Rebuild the kart models: `npm run karts`, after changing `tools/make-karts.ts`.
+- Rebuild the road cars: `npm run road-cars`, after changing `tools/road.ts` or one of their own scripts. All of these use `tools/build.ts`, so rebuild them all after changing that.

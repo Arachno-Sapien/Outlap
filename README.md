@@ -7,11 +7,11 @@
 
 [![CI](https://github.com/Arachno-Sapien/Outlap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Arachno-Sapien/Outlap/actions/workflows/ci.yml)
 
-Outlap is a browser racing game for Formula Student cars and go-karts. Bring the 3D model of your own car, set its specs and drive it. The specs change how the car handles.
+Outlap is a browser racing game for Formula Student cars, go-karts and road cars. Bring the 3D model of your own car, set its specs and drive it. The specs change how the car handles.
 
 **[Play it at outlap-game.pages.dev](https://outlap-game.pages.dev)**. There is nothing to install, and it runs on computers, tablets and phones.
 
-**What works today:** an original Formula Student car and two karts on Kari Motor Speedway and two kart tracks in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad, steering wheel or touch screen, from behind the car or from the driver's seat. You can also draw your own track or load one from a cone file. Choose from four motors and nine engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
+**What works today:** an original Formula Student car, two karts and three road cars on Kari Motor Speedway and two kart tracks in India, and on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad, steering wheel or touch screen, from behind the car or from the driver's seat. You can also draw your own track or load one from a cone file. Change gear yourself or leave it to the automatic. Choose from four motors and thirteen engines, paint the car, change every value in its spec, and save your own setups in the browser. Or bring your own car as a GLB file. A link shares a set-up and a track with a friend.
 
 **What is only planned:** a desktop version. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
@@ -43,12 +43,17 @@ Open http://localhost:5173. The first start takes longer because it compiles the
 | Brake | Down or S | Left trigger | Down, on the left |
 | Steer | Left and Right, or A and D | Left stick | Left and right, on the right |
 | Gear up, gear down | E, Q | Right bumper, left bumper | G+, G− |
+| Automatic or manual gears | G | B | "Automatic gears" under Controls |
+| Reverse, road cars only | Stop, then keep holding the brake | The same | The same |
+| Nitro, road cars only | Hold Space or N | Hold A | Hold Nitro |
 | Reset the car | R | Y (the top button) | R |
 | Driver's view | C | X | "Driver's view" at the top |
 | Hide the menus | H | | "Hide all" at the top |
 | Sound off and on | M | | |
 
 The default car is electric and has one gear, so G+ and G− are greyed out. Pick an engine on the Car page to use the gearbox.
+
+The car changes gear by itself to begin with. Changing gear by hand switches to manual, and the letter by the gear says which it is, A or M. In manual, reverse is one gear down from first, once the car has almost stopped.
 
 **Change them:** press "Change controls" under Controls in a race. Every key and gamepad button can be moved, and on a touch screen you can swap the sides or make the buttons bigger. What you choose stays in your browser.
 
@@ -106,6 +111,20 @@ None of the three is exact in every way. The ground is flat, while the real ones
 The **electric kart** has a choice of motors from 4.8 to 20 kW. The **superkart** runs on two-strokes, from 60 cc up to a 250 cc twin that reaches 230 km/h. Both are our own designs, built by [make-karts.ts](web/tools/make-karts.ts). After changing it, run `npm run karts` from `web`.
 
 A kart isn't a small car. It has no differential, so both rear wheels turn together and it would rather go straight on. What makes it turn is the steering, which lifts the inside rear wheel off the road. In the game that means a gentle push does little at low speed, and a firm one bites. The tests in [kart.rs](crates/physics/tests/kart.rs) check how that moves the load between the wheels against a published kart model, to within 4 kg on each wheel, and the speeds against the real things. The karts in the game are stiffer at the front than that model, so that they don't spin on a keyboard, and lift the inside rear wheel a little less.
+
+## The road cars
+
+![Three original cars on a sunny circuit: a coral open roadster with a cream stripe, a dark green race coupe with wide arches, a big wing and the number 47, and a very low teal supercar with ring-shaped tail lamps.](docs/road-cars.jpg)
+
+| | What it is | Power | Weight | 0 to 100 km/h | Top speed |
+|---|---|---|---|---|---|
+| **Tarn** | A light open roadster with a turbocharged four | 228 kW | 900 kg | 3.2 s | 272 km/h |
+| **Bulwark GT** | A coupe built to race, with a V8 in front | 400 kW | 1250 kg | 3.2 s | 305 km/h |
+| **Perigee** | A very low supercar with a V10 in the middle | 478 kW | 1380 kg | 3.0 s | 316 km/h |
+
+The times are for a perfect launch without nitro. All three are our own designs, with made-up names, and come fully tuned. They are built by [make-tarn.ts](web/tools/make-tarn.ts), [make-bulwark.ts](web/tools/make-bulwark.ts) and [make-perigee.ts](web/tools/make-perigee.ts). After changing one, run `npm run road-cars` from `web`.
+
+A bottle of nitro lasts five seconds and gives the engine 30 to 40% more torque. It fills up again by itself in 25 seconds, once the button is let go. A real one has to be changed, but that would be less fun. The cars suit Kari best, because the cone tracks and kart tracks are narrow.
 
 ## Bring your own car
 
