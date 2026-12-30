@@ -883,7 +883,7 @@ function makeWheel(): Part {
     new CylinderGeometry(0.093, 0.093, 0.005, 36).translate(0, -0.025, 0),
   );
   wheel.add(
-    "carbon",
+    "gunmetal",
     new CylinderGeometry(0.05, 0.05, 0.05, 20).translate(0, -0.02, 0),
   );
   wheel.add(
