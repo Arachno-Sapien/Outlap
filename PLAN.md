@@ -52,6 +52,7 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | A model is stretched to fit the spec | The physics decides where the wheels are, so they go there and the body is fitted in between. A box car takes over if a model can't be loaded. |
 | No reverse gear for formula cars and karts, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. Road cars have one, because their spec has a ratio for it. |
 | Road cars are original designs | Asked for in December 2026, after the cars in a well-known racing game. Its models belong to its makers and the real cars' names and shapes to theirs, so ours only share the kinds of car: a light roadster, a race-bred V8 coupe and a mid-engined V10. |
+| A road car may have 110,000 triangles and take 3.5 MB | Decided in December 2026, up from 60,000 and 2 MB, so that lamps, windows and cabins can look real. Cars that players bring may have 120,000. A model is only downloaded when its car is chosen. |
 | Road cars come fully tuned, at one level | Levels of upgrades would be a game of their own. The settings page can still change every value. |
 | Links and saved set-ups say which of our cars they are for | Class and motor or engine were enough for three cars. They can't tell three road cars apart, and every measurement can be changed. |
 | The nitro bottle fills up again by itself | A real one has to be changed. It takes 25 s, and only once the button is let go. This is the one thing in the physics that is there for the fun of it. |

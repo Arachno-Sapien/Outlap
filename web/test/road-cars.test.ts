@@ -78,8 +78,10 @@ for (const [index, name] of FILES.entries()) {
       triangles += (geometry.index?.count ?? 0) / 3;
       colours.add((material as { name: string }).name);
     });
-    assert.ok(triangles < 60_000, `${triangles} triangles`);
-    assert.ok(load().byteLength < 2_000_000, `${load().byteLength} bytes`);
+    // Closed bodies, windows and a whole cabin need more than the formula car's
+    // 60,000. A car that a player brings may have 120,000.
+    assert.ok(triangles < 110_000, `${triangles} triangles`);
+    assert.ok(load().byteLength < 3_500_000, `${load().byteLength} bytes`);
     for (const paint of ["crimson", "chalk", "marking"]) {
       assert.ok(colours.has(paint), paint);
     }
